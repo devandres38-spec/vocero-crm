@@ -8,6 +8,7 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Store,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -64,6 +65,7 @@ export function appNavGroups({
     { href: "/inbox", label: "Bandeja", icon: Inbox, badge: true },
     { href: "/pipeline", label: "Pipeline", icon: Kanban },
     { href: "/contacts", label: "Contactos", icon: Users },
+    { href: "/catalog", label: "Catálogo", icon: Store },
   ];
   // Citas va después de Contactos: es el paso siguiente de un trato, no una
   // sección aparte.

@@ -1907,3 +1907,100 @@ export const scheduledFollowup = pgTable(
     index("scheduled_followup_org_status_due_idx").on(t.organizationId, t.status, t.dueAt),
   ]
 );
+
+/**
+ * Categorías explícitas del catálogo por organización (planas, ordenadas por
+ * `position`). Eliminar una categoría jamás borra en cascada sus ítems: la FK
+ * en `catalog_item.category_id` usa `ON DELETE SET NULL`.
+ */
+export const catalogCategory = pgTable(
+  "catalog_category",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_category_org_pos_idx").on(
+      t.organizationId,
+      t.position,
+      t.createdAt
+    ),
+    uniqueIndex("catalog_category_org_name_uidx").on(
+      t.organizationId,
+      sql`lower(${t.name})`
+    ),
+  ]
+);
+
+/**
+ * Productos y servicios del catálogo multi-tenant. `categoryId` es opcional
+ * para permitir ítems sin categoría y `priceCents` es nullable ("Precio a
+ * consultar").
+ */
+export const catalogItem = pgTable(
+  "catalog_item",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    categoryId: text("category_id").references(() => catalogCategory.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind", { enum: ["product", "service"] })
+      .notNull()
+      .default("product"),
+    name: text("name").notNull(),
+    description: text("description"),
+    priceCents: integer("price_cents"),
+    currency: text("currency"),
+    visible: boolean("visible").notNull().default(true),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_item_org_visible_pos_idx").on(
+      t.organizationId,
+      t.visible,
+      t.position,
+      t.createdAt
+    ),
+    index("catalog_item_org_category_idx").on(t.organizationId, t.categoryId),
+  ]
+);
+
+/**
+ * Imágenes del catálogo (prefijo `cimg_*` en `medios.ts`), separadas de
+ * `media_asset` para no exponer adjuntos privados de conversaciones.
+ */
+export const catalogItemImage = pgTable(
+  "catalog_item_image",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => catalogItem.id, { onDelete: "cascade" }),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    alt: text("alt"),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_item_image_item_pos_idx").on(
+      t.organizationId,
+      t.itemId,
+      t.position
+    ),
+  ]
+);

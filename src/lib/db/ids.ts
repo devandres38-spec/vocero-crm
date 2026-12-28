@@ -59,6 +59,10 @@ const prefixes = {
   // 085 — seguimientos automatizados
   automation: "au",
   scheduledFollowup: "sf",
+  // Catálogo multi-tenant
+  catalogCategory: "ccat",
+  catalogItem: "citm",
+  catalogImage: "cimg",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

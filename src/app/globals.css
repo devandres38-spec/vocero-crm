@@ -510,3 +510,61 @@
     height: calc(100dvh / var(--escala));
   }
 }
+
+/* Evita encadenamiento de scroll detrás de modales nativos `<dialog>`. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Vitrina Editorial Cálida: tokens aislados de catálogo público y vista previa.
+   Completamente independientes del `data-theme` del CRM (WCAG 2.2 AA). */
+[data-catalog-brand],
+[data-catalog-brand][data-catalog-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-subtle: #faf9f6;
+  --bg-panel: #f2efe9;
+  --bg-hover: #ebe6dd;
+  --bg-raised: #ffffff;
+  --text: #1a1917;
+  --text-2: #524f49;
+  --text-3: #66625b;
+  --text-4: #8c867c;
+  --border: #e7e3da;
+  --border-strong: #d5cfc4;
+  --accent: var(--cat-light-accent);
+  --accent-hover: var(--cat-light-hover);
+  --accent-soft: var(--cat-light-soft);
+  --accent-tint: var(--cat-light-tint);
+  --accent-text: var(--cat-light-text);
+  --accent-fg: var(--cat-light-fg);
+  --accent-ink: var(--cat-light-text);
+  --ring: var(--cat-light-accent);
+}
+
+[data-catalog-brand][data-catalog-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1e1c19;
+  --bg-subtle: #151412;
+  --bg-panel: #282521;
+  --bg-hover: #312d28;
+  --bg-raised: #24221e;
+  --text: #f3f0ea;
+  --text-2: #c4beb4;
+  --text-3: #a69f94;
+  --text-4: #7e786e;
+  --border: #332f2a;
+  --border-strong: #47423b;
+  --accent: var(--cat-dark-accent);
+  --accent-hover: var(--cat-dark-hover);
+  --accent-soft: var(--cat-dark-soft);
+  --accent-tint: var(--cat-dark-tint);
+  --accent-text: var(--cat-dark-text);
+  --accent-fg: var(--cat-dark-fg);
+  --accent-ink: var(--cat-dark-text);
+  --ring: var(--cat-dark-text);
+}
