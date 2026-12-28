@@ -112,7 +112,12 @@ const createSchema = z.object({
   phone: z
     .string()
     .trim()
-    .regex(/^\d{7,15}$/, "Teléfono en dígitos, con código de país (ej. 5215512345678)"),
+    .transform((v) => v.replace(/^\+/, "").replace(/[\s().-]+/g, ""))
+    .pipe(
+      z
+        .string()
+        .regex(/^\d{7,15}$/, "Teléfono en dígitos, con código de país (ej. 573001234567)")
+    ),
   notes: z.string().max(4000).optional(),
   source: z.enum(["anuncio", "organico", "referido", "conocido", "otro"]).optional(),
   /** Etapa inicial del lead; si no viene, la primera abierta del tablero. */

@@ -158,7 +158,7 @@ export function LeadDrawer({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-[650]">{lead.contact.name}</p>
                 <p className="text-xs text-text-3">
-                  {formatPhone(lead.contact.phone)}
+                  {formatPhone(lead.contact.phone, tr.locale)}
                 </p>
               </div>
             </div>

@@ -609,7 +609,7 @@ export function InboxClient({
                           // humana»: eso ya es el traspaso, con la IA en pausa.
                           tr("ventana humana")
                         : selected.contact.phone
-                        ? formatPhone(selected.contact.phone)
+                        ? formatPhone(selected.contact.phone, tr.locale)
                         : // Instagram no tiene teléfono: decir "Sin teléfono"
                           // sería contestar una pregunta que nadie hizo.
                           CHANNEL_LABEL[selected.channel]}

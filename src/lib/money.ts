@@ -85,6 +85,14 @@ export function sumable(
   return (amount.currency ?? businessCurrency) === businessCurrency;
 }
 
+/** Monedas donde los montos cotidianos no muestran centavos cuando son enteros. */
+export const ZERO_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set([
+  "COP",
+  "CLP",
+  "PYG",
+  "JPY",
+]);
+
 /** Dinero para mostrar. Recibe centavos porque es como viaja y como se guarda. */
 export function formatMoneyCents(
   cents: number | null | undefined,
@@ -92,17 +100,20 @@ export function formatMoneyCents(
   locale = "es-MX"
 ): string | null {
   if (cents === null || cents === undefined) return null;
+  const zeroDec = ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase());
+  const minFrac = zeroDec ? 0 : 2;
+  const maxFrac = zeroDec && cents % 100 === 0 ? 0 : 2;
   try {
     return new Intl.NumberFormat(locale, {
       style: "currency",
       currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: minFrac,
+      maximumFractionDigits: maxFrac,
     }).format(cents / 100);
   } catch {
     // Moneda o locale que el runtime no conoce: mejor un número correcto sin
     // símbolo que una pantalla rota.
-    return `${(cents / 100).toFixed(2)} ${currency}`;
+    return `${(cents / 100).toFixed(maxFrac)} ${currency}`;
   }
 }
 

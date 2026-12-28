@@ -210,7 +210,7 @@ export function ContactsClient({ puedeConfigurar }: { puedeConfigurar: boolean }
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {formatPhone(c.phone)}
+                    {formatPhone(c.phone, tr.locale)}
                     {c.notes ? ` · ${c.notes.slice(0, 60)}` : ""}
                   </p>
                 </div>

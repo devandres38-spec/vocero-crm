@@ -1,7 +1,8 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { getDb } from "@/lib/db";
 import { schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
+import { getBranding } from "@/server/branding";
 import { RESPUESTAS_DEMO } from "@/server/quick-replies";
 
 /**
@@ -131,17 +132,134 @@ const DEMO_KB: { kind: "qa" | "block"; question?: string; answer?: string; conte
   // HUECO INTENCIONAL: nada sobre garantías ni devoluciones (lo encuentra el Laboratorio).
 ];
 
+const DEMO_CONTACTS_CO: typeof DEMO_CONTACTS = [
+  {
+    phone: "573001234001",
+    name: "María Fernanda Gómez",
+    stage: "Interesado",
+    notes: "Remodela su cocina en Chapinero; busca herramienta eléctrica.",
+    thread: [
+      { dir: "in", text: "Buenas tardes, ¿tienen taladros inalámbricos?", hoursAgo: 5 },
+      { dir: "out", text: "¡Hola María! Sí señora: tenemos el Stanley 20V en $390.000 COP y el DeWalt 20V MAX en $740.000 COP, ambos con batería incluida.", hoursAgo: 5, ai: true },
+      { dir: "in", text: "¿El Stanley incluye brocas?", hoursAgo: 4 },
+      { dir: "out", text: "Incluye un juego básico de 5 brocas para muro y madera. Si necesita más, el estuche de 30 piezas está en $79.000 COP.", hoursAgo: 4, ai: true },
+      { dir: "in", text: "Listo, me interesa el Stanley. ¿Me lo separa?", hoursAgo: 3 },
+    ],
+  },
+  {
+    phone: "573001234002",
+    name: "Carlos Andrés Ramírez",
+    stage: "En conversación",
+    thread: [
+      { dir: "in", text: "Buenas, ¿a cómo está el bulto de cemento gris?", hoursAgo: 8 },
+      { dir: "out", text: "¡Hola Carlos! El bulto de 50 kg está en $34.500 COP. Por 10 o más le queda en $32.800 COP cada uno.", hoursAgo: 8, ai: true },
+      { dir: "in", text: "Necesito 15 bultos, ¿hacen domicilio en Usaquén?", hoursAgo: 7 },
+      { dir: "out", text: "Sí señor, entregamos en toda Bogotá. El domicilio vale $25.000 COP y llega el mismo día si confirma antes de la 1 p. m. Total: $517.000 COP.", hoursAgo: 7, ai: true },
+    ],
+  },
+  {
+    phone: "573001234003",
+    name: "Paola Andrea Herrera",
+    stage: "Cliente",
+    notes: "Compra recurrente para su taller de carpintería.",
+    thread: [
+      { dir: "in", text: "Hola de nuevo, ya me quedé sin barniz 😅", hoursAgo: 30 },
+      { dir: "out", text: "¡Hola Paola! Le separamos 2 galones del barniz marino de siempre: $138.000 COP. ¿Se los enviamos con las lijas?", hoursAgo: 30, ai: true },
+      { dir: "in", text: "Sí porfa, todo en un solo domicilio", hoursAgo: 29 },
+      { dir: "out", text: "Listo, sale hoy mismo. Total: $185.000 COP con las lijas. ¡Muchas gracias por su compra!", hoursAgo: 29, ai: true },
+    ],
+  },
+  {
+    phone: "573001234004",
+    name: "Jorge Luis Castillo",
+    stage: "Nuevo",
+    thread: [
+      { dir: "in", text: "buenas parce, tienen cuñete de pintura vinilo tipo 1 blanca?", hoursAgo: 2 },
+      { dir: "out", text: "¡Hola Jorge! Sí señor: el cuñete de 5 galones de vinilo tipo 1 blanco está en $245.000 COP. ¿Lo prefiere mate o satinado?", hoursAgo: 2, ai: true },
+    ],
+  },
+  {
+    phone: "573001234005",
+    name: "Ana Sofía Torres",
+    stage: "Interesado",
+    thread: [
+      { dir: "in", text: "Hola, vi su anuncio. ¿Manejan material eléctrico?", hoursAgo: 12 },
+      { dir: "out", text: "¡Hola Ana! Sí señora: cable, tomacorrientes, breakers y tableros. ¿Qué necesita para su proyecto?", hoursAgo: 12, ai: true },
+      { dir: "in", text: "Necesito 100 m de cable calibre 12 y 10 tomacorrientes dobles", hoursAgo: 11 },
+      { dir: "out", text: "Le cotizo: rollo de 100 m cal. 12 THHN $385.000 COP + 10 tomacorrientes dobles a $9.500 c/u = $480.000 COP (IVA incluido). ¿Se lo alistamos?", hoursAgo: 11, ai: true },
+      { dir: "in", text: "Déjeme confirmar con el electricista y le aviso", hoursAgo: 10 },
+    ],
+  },
+  {
+    phone: "573001234006",
+    name: "Roberto Mendoza",
+    stage: "Perdido",
+    notes: "Buscaba precio al por mayor por debajo de nuestro margen.",
+    thread: [
+      { dir: "in", text: "¿A cómo la tonelada de varilla 3/8?", hoursAgo: 96 },
+      { dir: "out", text: "Hola Roberto: la tonelada de varilla 3/8 está en $3.650.000 COP. ¿Para cuándo la necesita?", hoursAgo: 96, ai: true },
+      { dir: "in", text: "Uy no, en otro depósito me la dejan en 3.300.000", hoursAgo: 95 },
+      { dir: "out", text: "Entiendo perfectamente. No llegamos a ese valor, pero si necesita entrega el mismo día aquí quedamos a la orden.", hoursAgo: 95, ai: true },
+    ],
+  },
+  {
+    phone: "573001234007",
+    name: "Patricia Domínguez",
+    stage: "En conversación",
+    thread: [
+      { dir: "in", text: "Hola, ¿tienen impermeabilizante? Se me está filtrando la terraza 😩", hoursAgo: 26 },
+      { dir: "out", text: "¡Hola Patricia! Claro: el impermeabilizante acrílico 5 años (cuñete 5 galones) está en $340.000 COP, rinde ~40 m². ¿Cuántos metros tiene su terraza?", hoursAgo: 26, ai: true },
+      { dir: "in", text: "Como 60 metros, ¿me alcanza con dos?", hoursAgo: 25 },
+    ],
+  },
+  {
+    phone: "573001234008",
+    name: "Don Hernando Aguilar",
+    stage: "Cliente",
+    thread: [
+      { dir: "in", text: "Buenos días, me regala el pedido de siempre para la obra", hoursAgo: 50 },
+      { dir: "out", text: "¡Con mucho gusto Don Hernando! Su pedido habitual: 5 bultos de cemento, 2 de mortero, 1 rollo de alambre recocido y 3 kg de puntilla. Total: $328.000 COP. ¿Lo enviamos a la obra de la Calle 80?", hoursAgo: 50, ai: true },
+      { dir: "in", text: "Hágale, ahí mismo. Pago contra entrega por Nequi como siempre", hoursAgo: 49 },
+      { dir: "out", text: "Perfecto, sale en la camioneta de las 4 p. m. ¡Gracias Don Hernando!", hoursAgo: 49, ai: true },
+    ],
+  },
+];
+
+const DEMO_KB_CO: typeof DEMO_KB = [
+  {
+    kind: "block",
+    content:
+      "Ferretería El Martillo — ferretería con 20 años en Bogotá. Vendemos herramienta manual y eléctrica, material de construcción, pintura, plomería y material eléctrico. Atendemos público general, maestros de obra y talleres. Todos los precios incluyen IVA.",
+  },
+  { kind: "qa", question: "¿Cuál es el horario?", answer: "Lunes a viernes de 7:30 a. m. a 6:30 p. m. y sábados de 8:00 a. m. a 3:00 p. m." },
+  { kind: "qa", question: "¿Dónde están ubicados?", answer: "Carrera 15 # 72-45, Bogotá. Contamos con parqueadero gratuito para clientes." },
+  { kind: "qa", question: "¿Hacen envíos a domicilio?", answer: "Sí: entrega el mismo día en Bogotá si confirma antes de la 1:00 p. m. Domicilio $25.000 COP; gratis en compras mayores a $500.000 COP." },
+  { kind: "qa", question: "¿Qué medios de pago aceptan?", answer: "Efectivo, tarjeta (crédito/débito), Nequi, Daviplata, transferencia Bancolombia, PSE y pago contra entrega en Bogotá." },
+  { kind: "qa", question: "¿Entregan factura electrónica?", answer: "Sí, emitimos factura electrónica DIAN el mismo día. Envíenos su RUT o cédula y correo electrónico." },
+  { kind: "qa", question: "¿Tienen precios al por mayor?", answer: "Sí: en cemento, mortero y varilla hay precio especial desde 10 unidades; en pintura desde 5 cuñetes. Pida su cotización por WhatsApp." },
+  { kind: "qa", question: "¿Qué marcas de herramienta manejan?", answer: "Stanley, DeWalt, Makita y Bosch en eléctrica; Centelsa y Schneider en material eléctrico; Pintuco y Tito Pabón en pintura." },
+];
+
 export async function seedDemo(
   db: Db,
   organizationId: string
 ): Promise<{ contacts: number; kbEntries: number }> {
-  const demoPhones = DEMO_CONTACTS.map((c) => c.phone);
+  const branding = await getBranding(organizationId).catch(() => null);
+  const isCO = branding?.country === "CO";
+  const demoContacts = isCO ? DEMO_CONTACTS_CO : DEMO_CONTACTS;
+  const demoKb = isCO ? DEMO_KB_CO : DEMO_KB;
+  const demoPhones = demoContacts.map((c) => c.phone);
 
   // --- Idempotencia: limpiar datos demo previos (orden inverso de FKs) ---
   const prevContacts = await db
     .select({ id: schema.contact.id })
     .from(schema.contact)
-    .where(inArray(schema.contact.phone, demoPhones));
+    .where(
+      and(
+        eq(schema.contact.organizationId, organizationId),
+        inArray(schema.contact.phone, demoPhones)
+      )
+    );
   const prevIds = prevContacts.map((c) => c.id);
   if (prevIds.length > 0) {
     const prevConvs = await db
@@ -183,7 +301,7 @@ export async function seedDemo(
   // --- Contactos + conversaciones + mensajes + leads ---
   const now = Date.now();
   let position = 0;
-  for (const demo of DEMO_CONTACTS) {
+  for (const demo of demoContacts) {
     const contactId = newId("contact");
     await db.insert(schema.contact).values({
       id: contactId,
@@ -241,7 +359,7 @@ export async function seedDemo(
   }
 
   // --- Knowledge base (con el hueco intencional) ---
-  for (const entry of DEMO_KB) {
+  for (const entry of demoKb) {
     await db.insert(schema.kbEntry).values({
       id: newId("kbEntry"),
       organizationId,
@@ -255,16 +373,30 @@ export async function seedDemo(
   // --- Comportamiento del agente de la demo ---
   await db
     .update(schema.agentProfile)
-    .set({
-      name: "Martillito",
-      tone: "Cercano y práctico, de ferretería de confianza. Tutea al cliente.",
-      instructions:
-        "Ayuda a cotizar y cerrar ventas. Da precios en MXN solo si están en el conocimiento. Si piden mayoreo, menciona los mínimos. Nunca inventes existencias.",
-      escalationRules:
-        "Escala a un humano si piden factura con datos fiscales complejos, si hay una queja de producto dañado o si lo piden explícitamente.",
-      greeting: "¡Hola! Soy Martillito, el asistente de Ferretería El Martillo 🔨",
-      updatedAt: new Date(),
-    })
+    .set(
+      isCO
+        ? {
+            name: "Martillito",
+            tone: "Cercano, amable y práctico, de ferretería de confianza. Trata de usted.",
+            instructions:
+              "Ayuda a cotizar y cerrar ventas. Da precios finales en COP con IVA incluido solo si están en el conocimiento. Si piden al por mayor, menciona los mínimos. Nunca inventes existencias.",
+            escalationRules:
+              "Escala a un humano si piden factura con condiciones especiales, si hay una queja de producto dañado o si lo piden explícitamente.",
+            greeting:
+              "¡Hola! Soy Martillito, el asistente de Ferretería El Martillo 🔨 ¿En qué le puedo ayudar hoy?",
+            updatedAt: new Date(),
+          }
+        : {
+            name: "Martillito",
+            tone: "Cercano y práctico, de ferretería de confianza. Tutea al cliente.",
+            instructions:
+              "Ayuda a cotizar y cerrar ventas. Da precios en MXN solo si están en el conocimiento. Si piden mayoreo, menciona los mínimos. Nunca inventes existencias.",
+            escalationRules:
+              "Escala a un humano si piden factura con datos fiscales complejos, si hay una queja de producto dañado o si lo piden explícitamente.",
+            greeting: "¡Hola! Soy Martillito, el asistente de Ferretería El Martillo 🔨",
+            updatedAt: new Date(),
+          }
+    )
     .where(eq(schema.agentProfile.organizationId, organizationId));
 
   // --- Corrida de Laboratorio de ejemplo (guardada, con el hueco encontrado) ---
@@ -377,7 +509,7 @@ export async function seedDemo(
     .values(RESPUESTAS_DEMO.map((r) => ({ id: newId("quickReply"), organizationId, ...r })))
     .onConflictDoNothing({ target: [schema.quickReply.organizationId, schema.quickReply.atajo] });
 
-  return { contacts: DEMO_CONTACTS.length, kbEntries: DEMO_KB.length };
+  return { contacts: demoContacts.length, kbEntries: demoKb.length };
 }
 
 /** true si la organización aún no tiene datos de dominio (para el botón). */

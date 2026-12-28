@@ -59,10 +59,19 @@ export function formatBrazilianPhone(phone: string): string {
   return `+55 (${ddd}) ${local}`;
 }
 
+export function formatColombianPhone(phone: string): string {
+  if (!/^\+?[\d\s().-]+$/.test(phone)) return phone;
+  const digits = phone.replace(/\D/g, "");
+  const match = /^57((?:3\d{2}|60\d))(\d{3})(\d{4})$/.exec(digits);
+  if (!match) return phone;
+  return `+57 ${match[1]} ${match[2]} ${match[3]}`;
+}
+
 export function formatPhone(phone: string | null | undefined, locale: Locale = "es"): string {
   // 003: contactos BSUID pueden no tener teléfono.
   if (!phone) return locale === "pt-BR" ? "Sem telefone" : "Sin teléfono";
   if (!/^\+?[\d\s().-]+$/.test(phone)) return phone;
-  const formatted = locale === "pt-BR" ? formatBrazilianPhone(phone) : phone;
+  const formatted =
+    locale === "pt-BR" ? formatBrazilianPhone(phone) : formatColombianPhone(phone);
   return formatted.startsWith("+") ? formatted : `+${formatted}`;
 }

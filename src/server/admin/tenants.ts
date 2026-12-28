@@ -5,6 +5,8 @@ import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import type { Locale } from "@/lib/i18n/locale";
 import { initialPipelineStages } from "@/lib/pipeline-seed";
+import { getRegionProfile, isCountryCode, type CountryCode } from "@/lib/region";
+import { DEFAULT_WEEKLY_HOURS } from "@/server/agenda/settings";
 import {
   closeStreamsForOrganization,
   closeStreamsForUser,
@@ -271,6 +273,7 @@ export async function createTenantOrganization(input: {
   name: string;
   slug?: string;
   locale?: Locale;
+  country?: CountryCode;
 }): Promise<
   | {
       ok: true;
@@ -312,7 +315,24 @@ export async function createTenantOrganization(input: {
   }
 
   const orgId = newId("organization");
-  const locale: Locale = input.locale === "pt-BR" ? "pt-BR" : "es";
+  const envCountry = isCountryCode(process.env.DEFAULT_COUNTRY)
+    ? process.env.DEFAULT_COUNTRY
+    : undefined;
+  const explicitCountry = input.country ?? envCountry;
+  const locale: Locale =
+    input.locale === "pt-BR"
+      ? "pt-BR"
+      : explicitCountry
+        ? getRegionProfile(explicitCountry).locale
+        : "es";
+  const region = getRegionProfile(explicitCountry, locale);
+  const initialBranding = {
+    ...DEFAULT_BRANDING,
+    name,
+    locale,
+    currency: explicitCountry ? region.currency : DEFAULT_BRANDING.currency,
+    country: explicitCountry,
+  };
   const created = await db.transaction(async (tx) => {
     const [org] = await tx
       .insert(schema.organization)
@@ -320,7 +340,7 @@ export async function createTenantOrganization(input: {
         id: orgId,
         name,
         slug,
-        metadata: brandingMetadata(null, { ...DEFAULT_BRANDING, name, locale }),
+        metadata: brandingMetadata(null, initialBranding),
       })
       .returning({
         id: schema.organization.id,
@@ -344,7 +364,21 @@ export async function createTenantOrganization(input: {
       id: newId("agentProfile"),
       organizationId: orgId,
       reactivateAfterHours: HORAS_REACTIVACION_NUEVAS,
+      followupHoursStart: region.followup.hoursStart,
+      followupHoursEnd: region.followup.hoursEnd,
+      followupDays: region.followup.days,
+      followupMaxPerDay: region.followup.maxPerDay,
+      followupMaxPerWeek: region.followup.maxPerWeek,
     });
+
+    if (explicitCountry) {
+      await tx.insert(schema.calendarSettings).values({
+        id: newId("calendarSettings"),
+        organizationId: orgId,
+        timezone: region.timezone,
+        weeklyHours: DEFAULT_WEEKLY_HOURS,
+      });
+    }
 
     return org!;
   });

@@ -14,6 +14,8 @@ export function normalizeLocale(value: unknown): Locale {
 export function resolveLocale(preference: unknown, company: unknown): Locale {
   return isLocale(preference) ? preference : normalizeLocale(company);
 }
-export function intlLocale(locale: Locale): string {
-  return locale === "pt-BR" ? "pt-BR" : "es-MX";
+export function intlLocale(locale: Locale, country?: string | null): string {
+  if (locale === "pt-BR") return "pt-BR";
+  if (country === "CO") return "es-CO";
+  return "es-MX";
 }

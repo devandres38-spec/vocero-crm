@@ -24,6 +24,7 @@ import {
 } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { LOCALES, LOCALE_NAMES, type Locale } from "@/lib/i18n/locale";
+import { COUNTRIES, REGION_PROFILES, type CountryCode } from "@/lib/region";
 import { useResolvedTheme } from "@/components/use-theme";
 import { BrandLogo } from "@/components/brand-mark";
 import { navItemClass } from "@/components/app-nav";
@@ -64,6 +65,7 @@ export function BrandingClient({
   const router = useRouter();
   const mode = useResolvedTheme();
   const [locale, setLocale] = useState<Locale>("es");
+  const [country, setCountry] = useState<CountryCode | "">("");
   const [name, setName] = useState("");
   const [accent, setAccent] = useState<string>(DEFAULT_BRANDING.accent);
   const [currency, setCurrency] = useState<Currency>(DEFAULT_CURRENCY);
@@ -79,6 +81,7 @@ export function BrandingClient({
         if (d) {
           setName(d.branding.name);
           setLocale(d.branding.locale ?? "es");
+          setCountry(d.branding.country ?? "");
           setAccent(d.branding.accent);
           if (d.branding.currency) setCurrency(d.branding.currency);
         }
@@ -101,7 +104,13 @@ export function BrandingClient({
     const res = await fetch("/api/settings/branding", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: name.trim(), accent, currency, locale }),
+      body: JSON.stringify({
+        name: name.trim(),
+        accent,
+        currency,
+        locale,
+        country: country || undefined,
+      }),
     }).catch(() => null);
     setSaving(false);
     if (!res?.ok) {
@@ -135,6 +144,25 @@ export function BrandingClient({
               {LOCALES.map((code) => <option key={code} value={code}>{LOCALE_NAMES[code]}</option>)}
             </select>
             <p className="text-xs text-text-3">{tr("Cada persona puede elegir otro idioma en este navegador.")}</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="brand-country">País / Región</Label>
+            <select
+              id="brand-country"
+              value={country}
+              onChange={(e) => setCountry(e.target.value as CountryCode | "")}
+              className="h-9 max-w-xs rounded-md border border-input bg-card px-2 text-sm"
+            >
+              <option value="">Predeterminado (según idioma)</option>
+              {COUNTRIES.map((code) => (
+                <option key={code} value={code}>
+                  {REGION_PROFILES[code].name} (+{REGION_PROFILES[code].callingCode})
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-text-3">
+              Ajusta el formato de fechas, montos y teléfonos en toda la organización.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="brand-name">{tr("Nombre")}</Label>

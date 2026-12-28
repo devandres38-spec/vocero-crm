@@ -1,5 +1,6 @@
 import { normalizeLocale, type Locale } from "@/lib/i18n/locale";
 import { DEFAULT_CURRENCY, isCurrency, type Currency } from "@/lib/money";
+import { isCountryCode, type CountryCode } from "@/lib/region";
 
 /**
  * White-label: nombre del CRM, acento y moneda por organización.
@@ -38,6 +39,8 @@ export type BrandingFavicon = {
 
 export type Branding = {
   locale: Locale;
+  /** País/región opcional del tenant (p. ej. "CO", "MX", "BR"). */
+  country?: CountryCode;
   name: string;
   accent: string; // hex del acento base elegido
   /** Moneda del negocio: la única que el tablero suma. */
@@ -293,5 +296,15 @@ export function normalizeBranding(input: Partial<Branding> | null): Branding {
     f && typeof f.mime === "string" && Number.isFinite(f.version)
       ? { mime: f.mime, version: Math.max(1, Math.floor(f.version)) }
       : null;
-  return { name, accent, currency, favicon, locale: normalizeLocale(input?.locale) };
+  const normalized: Branding = {
+    name,
+    accent,
+    currency,
+    favicon,
+    locale: normalizeLocale(input?.locale),
+  };
+  if (isCountryCode(input?.country)) {
+    normalized.country = input.country;
+  }
+  return normalized;
 }

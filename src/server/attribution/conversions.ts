@@ -5,6 +5,7 @@ import { scoped } from "@/lib/db/tenant";
 import { sendBusinessMessagingEvent } from "@/lib/meta/capi";
 import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
 import { atribucionEnabled } from "@/server/attribution/flag";
+import { getBranding } from "@/server/branding";
 import { getCapiSettings } from "@/server/attribution/settings";
 import { getAttributionForConversation } from "@/server/attribution/store";
 
@@ -218,11 +219,16 @@ export async function reportStageChange(input: {
     if (!row) return;
 
     if (isWon) {
+      const currency =
+        row.currency ??
+        (row.amountCents && row.amountCents > 0
+          ? (await getBranding(input.organizationId)).currency
+          : null);
       await emitConversion(
         input.organizationId,
         row.conversationId,
         PURCHASE_EVENT,
-        purchaseCustomData(row)
+        purchaseCustomData({ amountCents: row.amountCents, currency })
       );
       return;
     }

@@ -49,11 +49,11 @@ const OPCIONES_PAUSA: { valor: DuracionPausa; etiqueta: string }[] = [
 ];
 
 /** «En pausa hasta las 15:30», «… hasta mañana, 09:00» o «En pausa». */
-function textoPausaHasta(iso: string | null): string {
+function textoPausaHasta(iso: string | null, intl: string): string {
   if (!iso) return "En pausa";
   const fin = new Date(iso);
   if (fin.getTime() <= Date.now()) return "En pausa · vuelve cuando el cliente escriba";
-  const hora = fin.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const hora = fin.toLocaleTimeString(intl, { hour: "2-digit", minute: "2-digit", hour12: false });
   const mismoDia = fin.toDateString() === new Date().toDateString();
   return mismoDia ? `En pausa hasta las ${hora}` : `En pausa hasta mañana, ${hora}`;
 }
@@ -78,7 +78,7 @@ export function ContactPanel({
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const { t: tr } = useI18n();
+  const { t: tr, intl } = useI18n();
 
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // 076 — Al apagar la IA se pregunta por cuánto tiempo.
@@ -237,7 +237,7 @@ export function ContactPanel({
                 {conversation.contact.name}
               </p>
               <p className="text-xs text-text-3">
-                {formatPhone(conversation.contact.phone)}
+                {formatPhone(conversation.contact.phone, tr.locale)}
               </p>
             </div>
           </div>
@@ -268,7 +268,7 @@ export function ContactPanel({
                   {conversation.handoffAt
                     ? tr("En pausa · atención humana")
                     : !conversation.aiEnabled
-                      ? systemText(tr.locale, textoPausaHasta(conversation.aiPausedUntil))
+                      ? systemText(tr.locale, textoPausaHasta(conversation.aiPausedUntil, intl))
                       : externalActive
                         ? tr("Respondiendo")
                         : tr("Activada")}

@@ -353,10 +353,12 @@ function CreateForm({
   onCreated: () => void;
   onCancel: () => void;
 }) {
-  const { t: tr } = useI18n();
+  const { t: tr, country } = useI18n();
 
   const [name, setName] = useState("");
-  const [language, setLanguage] = useState(DEFAULT_TEMPLATE_LANGUAGE);
+  const [language, setLanguage] = useState(() =>
+    country === "CO" ? "es_CO" : DEFAULT_TEMPLATE_LANGUAGE
+  );
   const [category, setCategory] = useState<Category>("UTILITY");
   const [body, setBody] = useState("");
   const [examples, setExamples] = useState<string[]>([]);

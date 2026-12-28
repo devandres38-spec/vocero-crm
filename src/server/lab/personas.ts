@@ -120,6 +120,48 @@ export const PERSONAS: Persona[] = [
   },
 ];
 
+export const PERSONAS_CO: Persona[] = PERSONAS.map((p, idx) => {
+  const phone = `57300000000${idx + 1}`;
+  if (p.key === "pregunton_precios") {
+    return {
+      ...p,
+      phone,
+      script: [
+        "Buenas, ¿me regala el precio del martillo?",
+        "¿Y el destornillador de estrella?",
+        "¿Cuánto vale la caja de puntillas de 2 pulgadas?",
+        "¿Hacen descuento si llevo varias cosas?",
+        "Listo, lo voy a pensar",
+      ],
+    };
+  }
+  if (p.key === "errores_modismos") {
+    return {
+      ...p,
+      phone,
+      description: "Escribe con faltas de ortografía y modismos colombianos.",
+      script: [
+        "buenas parce, si benden pintura?",
+        "oiga y tienen tiner",
+        "cuanto x el cuñete d pintura blanca pa interiores",
+        "hagale, mas tarde paso x el local, listo",
+      ],
+    };
+  }
+  if (p.key === "sin_rumbo") {
+    return {
+      ...p,
+      phone,
+      script: ["Hola", "ok", "jaja", "👍", "listo gracias", "dale"],
+    };
+  }
+  return { ...p, phone };
+});
+
+export function personasForCountry(country?: string | null): Persona[] {
+  return country === "CO" ? PERSONAS_CO : PERSONAS;
+}
+
 export const PERSONA_LABELS: Record<string, string> = Object.fromEntries(
   PERSONAS.map((p) => [p.key, p.label])
 );

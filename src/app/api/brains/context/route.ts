@@ -7,10 +7,12 @@ import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { isMockEnabled } from "@/lib/env";
 import { citasParaContexto } from "@/server/agenda/context";
+import { businessTimezone } from "@/server/analytics/period";
 import { anuncioDelContacto } from "@/server/attribution/store";
 import { serializeFicha } from "@/server/bot/ficha";
 import { siguientesDelLead } from "@/server/bot/stage";
 import { requireBrainAuth } from "@/server/brains/auth";
+import { getBranding } from "@/server/branding";
 import { windowMsFor } from "@/server/channels/capabilities";
 import { isWindowOpen, windowRemainingMs } from "@/server/inbox/window";
 
@@ -58,7 +60,7 @@ export async function GET(req: Request) {
     return apiError(404, "not_found", "Conversación no encontrada");
   }
 
-  const [leadRows, booking, anuncio, profiles, kb, ia] = await Promise.all([
+  const [leadRows, booking, anuncio, profiles, kb, ia, branding, timezone] = await Promise.all([
     db
       .select({ lead: schema.lead, stage: schema.pipelineStage })
       .from(schema.lead)
@@ -86,6 +88,8 @@ export async function GET(req: Request) {
       .where(scoped(schema.kbEntry.organizationId, organizationId))
       .orderBy(asc(schema.kbEntry.createdAt)),
     resolveAiProvider(organizationId, { allowEnvFallback: isMockEnabled() }),
+    getBranding(organizationId),
+    businessTimezone(organizationId),
   ]);
 
   const nextStages = leadRows[0]
@@ -157,6 +161,11 @@ export async function GET(req: Request) {
       ia.ok && ia.provider.model
         ? { path: "/api/brains/llm", model: ia.provider.model }
         : null,
+    organization: {
+      country: branding.country ?? null,
+      timezone,
+      currency: branding.currency,
+    },
     ...(booking ? { booking } : {}),
   });
 }

@@ -30,7 +30,7 @@ export function ImportContactsDialog({
   onClose: () => void;
   onImported: () => void;
 }) {
-  const { t: tr } = useI18n();
+  const { t: tr, country } = useI18n();
 
   const [fileName, setFileName] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -88,7 +88,11 @@ export function ImportContactsDialog({
         <h3 className="mb-1 font-semibold">{tr("Importar contactos")}</h3>
         <p className="mb-4 text-xs text-text-3">
           {tr("Un archivo CSV con una columna ")}<strong>{tr("nombre")}</strong> {tr(" y una")}{" "}
-          <strong>{tr("telefono")}</strong> {tr(" en el primer renglón. El teléfono va con código de país (52 para México). A quien ya exista no se le duplica ni se le cambia el nombre.")}</p>
+          <strong>{tr("telefono")}</strong>{" "}
+          {country === "CO"
+            ? "en la primera fila. El teléfono va con código de país (57 para Colombia). A quien ya exista no se le duplica ni se le cambia el nombre."
+            : tr(" en el primer renglón. El teléfono va con código de país (52 para México). A quien ya exista no se le duplica ni se le cambia el nombre.")}
+        </p>
 
         {result ? (
           <div className="space-y-1 rounded-md border border-success-soft bg-success-tint px-3 py-2.5 text-[13px] text-success-text">
@@ -136,7 +140,7 @@ export function ImportContactsDialog({
                       >
                         <span className="truncate">{r.name}</span>
                         <span className="shrink-0 text-text-3">
-                          {formatPhone(r.phone)}
+                          {formatPhone(r.phone, tr.locale)}
                         </span>
                       </li>
                     ))}

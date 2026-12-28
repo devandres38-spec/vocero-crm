@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
 import { withSuperAdmin } from "@/lib/auth/super-admin";
+import { COUNTRIES } from "@/lib/region";
 import {
   createTenantOrganization,
   listOrganizations,
@@ -17,6 +18,7 @@ const createOrgSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: z.string().trim().min(2).max(48).optional(),
   locale: z.enum(["es", "pt-BR"]).optional(),
+  country: z.enum(COUNTRIES).optional(),
 });
 
 export const POST = withSuperAdmin(async (_admin, req: Request) => {

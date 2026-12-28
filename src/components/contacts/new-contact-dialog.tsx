@@ -34,7 +34,7 @@ export function NewContactDialog({
   /** Duplicado: en vez de un error seco, se ofrece ir a quien ya existe. */
   onOpenExisting: (contactId: string) => void;
 }) {
-  const { t: tr } = useI18n();
+  const { t: tr, country } = useI18n();
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -134,11 +134,15 @@ export function NewContactDialog({
               id="nc-phone"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder={tr("52 555 000 1234")}
+              placeholder={country === "CO" ? "57 300 123 4567" : tr("52 555 000 1234")}
             />
             <p className="text-[11px] text-text-3">
               {tr("Escríbelo con espacios si quieres, pero")}{" "}
-              <strong>{tr("incluye el código de país")}</strong> {tr(" (52 para México). Sin él, WhatsApp no lo reconoce como la misma persona que te escriba después.")}</p>
+              <strong>{tr("incluye el código de país")}</strong>{" "}
+              {country === "CO"
+                ? "(57 para Colombia). Sin él, WhatsApp no lo reconoce como la misma persona que te escriba después."
+                : tr(" (52 para México). Sin él, WhatsApp no lo reconoce como la misma persona que te escriba después.")}
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

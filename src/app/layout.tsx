@@ -99,7 +99,7 @@ export default async function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   const session = await getSessionOrNull().catch(() => null);
   const branding = await getBranding(session?.organizationId).catch(() => DEFAULT_BRANDING);
-  const { locale, companyLocale, preference } = await getI18n();
+  const { locale, companyLocale, preference, country } = await getI18n();
   // 062 · D6 — La apariencia (tema, letra, tamaño y densidad) se resuelve en
   // el servidor: el primer pintado ya la trae, sin parpadeo.
   const { apariencia } = await aparienciaActual(session?.organizationId).catch(() => ({
@@ -125,7 +125,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="font-sans">
-        <I18nProvider locale={locale} companyLocale={companyLocale} preference={preference}>{children}</I18nProvider>
+        <I18nProvider locale={locale} companyLocale={companyLocale} preference={preference} country={country}>{children}</I18nProvider>
         <RegistrarServiceWorker />
       </body>
     </html>

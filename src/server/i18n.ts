@@ -11,7 +11,8 @@ export const getI18n = cache(async () => {
   const raw = (await cookies()).get(LOCALE_COOKIE)?.value;
   const preference = isLocale(raw) ? raw : null;
   const companyLocale = branding.locale;
+  const country = branding.country;
   const locale = resolveLocale(preference, companyLocale);
-  return { locale, companyLocale, preference, t: translator(locale),
-    text: (label: string) => systemText(locale, label), intl: intlLocale(locale) };
+  return { locale, companyLocale, preference, country, t: translator(locale),
+    text: (label: string) => systemText(locale, label), intl: intlLocale(locale, country) };
 });

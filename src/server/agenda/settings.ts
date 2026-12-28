@@ -1,6 +1,8 @@
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
+import { getRegionProfile } from "@/lib/region";
+import { getBranding } from "@/server/branding";
 import {
   DEFAULT_CONNECTOR,
   isConnectorId,
@@ -75,8 +77,18 @@ export async function getSettings(
     .limit(1);
 
   const row = rows[0];
-  // Sin fila: la instancia recién encendida ya es usable.
-  if (!row) return DEFAULT_CALENDAR_SETTINGS;
+  // Sin fila: la instancia recién encendida ya es usable (respetando el país
+  // del tenant si ya está definido en Marca).
+  if (!row) {
+    const branding = await getBranding(organizationId).catch(() => null);
+    if (branding?.country) {
+      return {
+        ...DEFAULT_CALENDAR_SETTINGS,
+        timezone: getRegionProfile(branding.country, branding.locale).timezone,
+      };
+    }
+    return DEFAULT_CALENDAR_SETTINGS;
+  }
 
   return {
     weeklyHours: normalizeWeeklyHours(row.weeklyHours as WeeklyHours),

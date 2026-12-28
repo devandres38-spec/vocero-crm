@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCargar } from "@/components/use-cargar";
+import { COUNTRIES, REGION_PROFILES, type CountryCode } from "@/lib/region";
 import { cn } from "@/lib/utils";
 
 type OrgSummary = {
@@ -150,6 +151,7 @@ export function AdminDashboard({
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newSlug, setNewSlug] = useState("");
+  const [newCountry, setNewCountry] = useState<CountryCode>("CO");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -265,7 +267,10 @@ export function AdminDashboard({
     e.preventDefault();
     setCreateError(null);
     setCreating(true);
-    const payload: { name: string; slug?: string } = { name: newName.trim() };
+    const payload: { name: string; slug?: string; country: CountryCode } = {
+      name: newName.trim(),
+      country: newCountry,
+    };
     const slugTrimmed = newSlug.trim();
     if (slugTrimmed) payload.slug = slugTrimmed;
 
@@ -1406,10 +1411,12 @@ export function AdminDashboard({
         open={createOpen}
         name={newName}
         slug={newSlug}
+        country={newCountry}
         busy={creating}
         error={createError}
         onNameChange={setNewName}
         onSlugChange={setNewSlug}
+        onCountryChange={setNewCountry}
         onSubmit={handleCreateOrg}
         onClose={() => setCreateOpen(false)}
       />
@@ -1436,20 +1443,24 @@ function CreateOrgDialog({
   open,
   name,
   slug,
+  country,
   busy,
   error,
   onNameChange,
   onSlugChange,
+  onCountryChange,
   onSubmit,
   onClose,
 }: {
   open: boolean;
   name: string;
   slug: string;
+  country: CountryCode;
   busy: boolean;
   error: string | null;
   onNameChange: (v: string) => void;
   onSlugChange: (v: string) => void;
+  onCountryChange: (v: CountryCode) => void;
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
 }) {
@@ -1506,6 +1517,25 @@ function CreateOrgDialog({
               aria-describedby={error ? errorId : undefined}
               className="min-h-11 text-base sm:min-h-9 sm:text-sm"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="new-org-country">País / Región</Label>
+            <select
+              id="new-org-country"
+              value={country}
+              onChange={(e) => onCountryChange(e.target.value as CountryCode)}
+              className={SELECT_CLASS}
+            >
+              {COUNTRIES.map((code) => {
+                const p = REGION_PROFILES[code];
+                return (
+                  <option key={code} value={code}>
+                    {p.name} ({p.currency} · {p.timezone})
+                  </option>
+                );
+              })}
+            </select>
           </div>
 
           <div className="space-y-1.5">

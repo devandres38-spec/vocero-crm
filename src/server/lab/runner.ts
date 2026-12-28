@@ -9,7 +9,8 @@ import { avisarOlvido } from "@/server/brains/deliver";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
 import { computeScore, judgeCase } from "@/server/lab/judge";
-import { PERSONAS, type Persona } from "@/server/lab/personas";
+import { PERSONAS, personasForCountry, type Persona } from "@/server/lab/personas";
+import { getBranding } from "@/server/branding";
 import { rolDe } from "@/lib/agent-roles";
 import { sectorDe } from "@/lib/agent-sectores";
 import { vaciarFicha } from "@/server/bot/ficha";
@@ -155,8 +156,11 @@ async function runAllCases(
   publishProgress(organizationId, runId, "running", done, total);
   const fallas: string[] = [];
 
+  const branding = await getBranding(organizationId).catch(() => null);
+  const pool = personasForCountry(branding?.country);
+
   for (const testCase of cases) {
-    const persona = PERSONAS.find((p) => p.key === testCase.persona);
+    const persona = pool.find((p) => p.key === testCase.persona);
     if (!persona) continue;
 
     await db
