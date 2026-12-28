@@ -32,6 +32,7 @@ export function AppShell({
   branding,
   userName,
   role,
+  isSuperAdmin = false,
   apariencia,
   commit,
   agenda = false,
@@ -43,6 +44,7 @@ export function AppShell({
   branding: Branding;
   userName: string;
   role: string;
+  isSuperAdmin?: boolean;
   apariencia: Apariencia;
   /** Commit resuelto en el servidor, con su procedencia (ver `resolveCommit`). */
   commit?: ResolvedCommit;
@@ -107,6 +109,7 @@ export function AppShell({
         commit={commit}
         userName={userName}
         role={role}
+        isSuperAdmin={isSuperAdmin}
         apariencia={apariencia}
         agenda={agenda}
         kicker={kicker}
@@ -138,7 +141,7 @@ export function AppShell({
         {/* 056 — El tiempo real caído se ve desde cualquier pantalla. */}
         <BandaSinConexion />
         {/* 055 — Ctrl+K y «?» desde cualquier pantalla. */}
-        <AtajosGlobales agenda={agenda} role={role} />
+        <AtajosGlobales agenda={agenda} role={role} isSuperAdmin={isSuperAdmin} />
 
         {/* La Bandeja trae sus propias tarjetas (lista, hilo, panel); el resto
             de las pantallas vive en una sola. */}

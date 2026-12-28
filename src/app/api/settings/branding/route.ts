@@ -13,7 +13,10 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const session = await getSessionOrNull();
   const branding = await getBranding(session?.organizationId);
-  return Response.json({ branding, accentSet: resolveAccentSet(branding.accent) });
+  return Response.json(
+    { branding, accentSet: resolveAccentSet(branding.accent) },
+    { headers: { "Cache-Control": "private, no-cache", Vary: "Cookie" } }
+  );
 }
 
 const putSchema = z.object({

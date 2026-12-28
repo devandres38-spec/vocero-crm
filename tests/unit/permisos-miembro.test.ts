@@ -18,8 +18,8 @@ vi.mock("@/lib/auth/session", () => ({
 
 const RAIZ = join(process.cwd(), "src/app/api");
 
-/** Con otra puerta (llave, firma, OAuth), con su propia prueba, o de desarrollo. */
-const OTRA_PUERTA = ["auth/", "bot/", "dev/", "oauth/", "settings/", "v1/", "webhooks/"];
+/** Con otra puerta (llave, firma, OAuth, Super Admin, invitación pública), con su propia prueba, o de desarrollo. */
+const OTRA_PUERTA = ["admin/", "auth/", "bot/", "brains/", "dev/", "invitations/", "oauth/", "settings/", "v1/", "webhooks/"];
 
 const SOLO_CONFIGURA = [
   "agent/profile PUT",

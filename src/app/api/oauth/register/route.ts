@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { redirectRegistrable } from "@/server/oauth/nucleo";
-import { conCors, errorOAuth, ipDe, negocioOAuth, noExiste, preflight } from "@/server/oauth/puerta";
+import { conCors, errorOAuth, ipDe, noExiste, preflight, servidorOAuth } from "@/server/oauth/puerta";
 import { MAX_REDIRECTS, registrarCliente } from "@/server/oauth/servidor";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +24,8 @@ const esquema = z.object({
  * (sin secreto, con PKCE) y quedan atados al negocio de esta instancia.
  */
 export async function POST(req: Request) {
-  const negocio = await negocioOAuth();
-  if (!negocio) return noExiste();
+  const srv = servidorOAuth();
+  if (!srv) return noExiste();
   const limite = checkRateLimit(`oauth_register:${ipDe(req)}`, { windowMs: 3_600_000, max: REGISTROS_POR_HORA });
   if (!limite.allowed) return errorOAuth(429, "slow_down", "Demasiados registros desde esta IP; espera una hora");
 
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   }
 
   const nombre = (p.data.client_name || "App sin nombre").replace(/[\u0000-\u001f]/g, "").slice(0, 80);
-  const cliente = await registrarCliente(negocio.id, nombre, [...new Set(p.data.redirect_uris)]);
+  const cliente = await registrarCliente(null, nombre, [...new Set(p.data.redirect_uris)]);
   console.info(`[oauth] cliente registrado ${cliente.id} «${nombre}»`);
   return conCors(
     Response.json(

@@ -41,6 +41,7 @@ export default async function AppLayout({
       branding={branding}
       userName={authSession?.user.name ?? tr("Usuario")}
       role={session.role}
+      isSuperAdmin={session.isSuperAdmin === true}
       apariencia={apariencia}
       // Se resuelve aquí, en el servidor: el cliente no ve `SOURCE_COMMIT`.
       // Baja con su procedencia, para que la insignia no presente como

@@ -30,6 +30,17 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_APP_VERSION: version,
     NEXT_PUBLIC_BUILD_COMMIT: process.env.SOURCE_COMMIT ?? "",
   },
+  async headers() {
+    return [
+      {
+        source: "/manifest.webmanifest",
+        headers: [
+          { key: "Cache-Control", value: "private, no-cache" },
+          { key: "Vary", value: "Cookie" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

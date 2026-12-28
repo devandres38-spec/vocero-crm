@@ -8,6 +8,7 @@ import { getMessengerCredentialsByPageId } from "@/server/messenger/credentials"
 import { normalizeMetaPagePayload } from "@/server/messenger/ingest";
 import { zernioTargetChannel } from "@/server/zernio/dispatch";
 import { findZernioConnection } from "@/server/zernio/conexiones";
+import { isOrganizationActive } from "@/server/auth/on-signup";
 import type { ZernioEvent } from "@/server/zernio";
 import type { FuenteWebhook } from "./eventos";
 
@@ -29,16 +30,23 @@ export type Buscadores = {
   porCuentaZernio: (evt: ZernioEvent) => Promise<{ organizationId: string } | null>;
 };
 
+async function soloActiva(
+  found: { organizationId: string } | null
+): Promise<{ organizationId: string } | null> {
+  if (!found) return null;
+  return (await isOrganizationActive(found.organizationId)) ? found : null;
+}
+
 const buscadoresReales: Buscadores = {
-  porPhoneNumberId: getCredentialsByPhoneNumberId,
-  porWabaId: getCredentialsByWabaId,
-  porIgUserId: getInstagramCredentialsByIgUserId,
-  porPageId: getMessengerCredentialsByPageId,
+  porPhoneNumberId: async (id) => soloActiva(await getCredentialsByPhoneNumberId(id)),
+  porWabaId: async (id) => soloActiva(await getCredentialsByWabaId(id)),
+  porIgUserId: async (id) => soloActiva(await getInstagramCredentialsByIgUserId(id)),
+  porPageId: async (id) => soloActiva(await getMessengerCredentialsByPageId(id)),
   porCuentaZernio: async (evt) => {
     const canal = zernioTargetChannel(evt);
     if (!canal) return null;
     const found = await findZernioConnection(canal, evt.account);
-    return found ? { organizationId: found.connection.organizationId } : null;
+    return soloActiva(found ? { organizationId: found.connection.organizationId } : null);
   },
 };
 

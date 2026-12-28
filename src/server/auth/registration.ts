@@ -1,14 +1,11 @@
-import { count } from "drizzle-orm";
-import { getDb, schema } from "@/lib/db";
-
 /**
- * Registro público cerrado tras la primera organización (FR-060), salvo la
- * variable de escape ALLOW_SIGNUP=true. Las cuentas de equipo las crea el
- * propietario (bypass interno del gate).
+ * SaaS privado multi-tenant: el registro público está deshabilitado.
+ *
+ * Las cuentas solo se crean server-side mediante `runInternalSignup`:
+ * - Aceptación de enlaces de invitación de un solo uso emitidos por Super Admin.
+ * - Alta de miembros del equipo desde Ajustes → Equipo por el propietario de su organización.
+ * - Bootstrap inicial del Super Admin (`scripts/bootstrap-super-admin.ts`).
  */
 export async function isPublicSignupAllowed(): Promise<boolean> {
-  if (process.env.ALLOW_SIGNUP === "true") return true;
-  const db = getDb();
-  const rows = await db.select({ n: count() }).from(schema.organization);
-  return (rows[0]?.n ?? 0) === 0;
+  return false;
 }

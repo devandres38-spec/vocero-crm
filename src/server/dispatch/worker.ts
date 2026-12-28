@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { isOrganizationActive } from "@/server/auth/on-signup";
 import { leerConfigDespacho } from "@/server/brains/config";
 import {
   construirEvento,
@@ -151,6 +152,10 @@ export async function tanda(ahora: Date = new Date()): Promise<number> {
 }
 
 async function procesar(fila: FilaDespacho): Promise<void> {
+  if (!(await isOrganizationActive(fila.organizationId))) {
+    await descartarDespacho(fila, "la organización está suspendida");
+    return;
+  }
   const config = leerConfigDespacho();
   if (!config.active) {
     // Quedó de antes de que se quitara o se rompiera la configuración: ya no

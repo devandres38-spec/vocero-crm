@@ -4,7 +4,6 @@ import { systemText } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n-provider";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "@/lib/auth/client";
 import { siguienteSeguro } from "@/lib/oauth-next";
@@ -29,11 +28,13 @@ export default function LoginPage() {
     const { error: err } = await signIn.email({ email, password });
     setLoading(false);
     if (err) {
-      setError(
-        err.status === 429
-          ? tr("Demasiados intentos. Espera unos minutos.")
-          : tr("Correo o contraseña incorrectos.")
-      );
+      if (err.status === 429) {
+        setError(tr("Demasiados intentos. Espera unos minutos."));
+      } else if (err.status === 403 && err.message) {
+        setError(err.message);
+      } else {
+        setError(tr("Correo o contraseña incorrectos."));
+      }
       return;
     }
     // 069 — Si el login lo pidió el OAuth del MCP, se vuelve a su pantalla de
@@ -82,11 +83,6 @@ export default function LoginPage() {
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? tr("Entrando…") : tr("Entrar")}
           </Button>
-          <p className="text-center text-sm text-muted-foreground">
-            {tr("¿Primera vez aquí?")}{" "}
-            <Link href="/register" className="text-primary hover:underline">
-              {tr("Crear la cuenta inicial")}</Link>
-          </p>
         </form>
       </CardContent>
     </Card>

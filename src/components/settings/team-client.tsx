@@ -9,6 +9,7 @@ import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -38,6 +39,7 @@ export function TeamClient({ esPropietario = false }: { esPropietario?: boolean 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [cambiando, setCambiando] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<Member | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
 
   const refetch = useCallback(async () => {
@@ -59,6 +61,31 @@ export function TeamClient({ esPropietario = false }: { esPropietario?: boolean 
     );
   }
 
+  async function quitarMiembro(m: Member) {
+    setCambiando(m.id);
+    setAviso(null);
+    const res = await fetch(`/api/settings/team/${m.id}`, {
+      method: "DELETE",
+    }).catch(() => null);
+    if (res?.ok) {
+      setMembers((lista) => lista.filter((x) => x.id !== m.id));
+      setAviso({ ok: true, texto: "Persona eliminada del equipo." });
+    } else {
+      const data = (await res?.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      setAviso({
+        ok: false,
+        texto: systemText(
+          tr.locale,
+          data?.error?.message ?? "No se pudo eliminar a la persona"
+        ),
+      });
+    }
+    setCambiando(null);
+    setConfirmRemove(null);
+  }
+
   async function cambiarRol(m: Member, role: "admin" | "member") {
     setCambiando(m.id);
     setAviso(null);
@@ -77,6 +104,7 @@ export function TeamClient({ esPropietario = false }: { esPropietario?: boolean 
       setAviso({ ok: false, texto: systemText(tr.locale, data?.error?.message ?? tr("No se pudo cambiar el rol")) });
     }
     setCambiando(null);
+    setConfirmRemove(null);
   }
 
   async function create() {
@@ -192,19 +220,45 @@ export function TeamClient({ esPropietario = false }: { esPropietario?: boolean 
               {tr(ROLES[m.role] ?? "Miembro")}
             </Badge>
             {esPropietario && m.role !== "owner" && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full sm:w-auto"
-                disabled={cambiando !== null}
-                onClick={() => void cambiarRol(m, m.role === "admin" ? "member" : "admin")}
-              >
-                {m.role === "admin" ? tr("Quitar administrador") : tr("Hacer administrador")}
-              </Button>
+              <div className="flex w-full gap-2 sm:w-auto">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 sm:flex-none"
+                  disabled={cambiando !== null}
+                  onClick={() => void cambiarRol(m, m.role === "admin" ? "member" : "admin")}
+                >
+                  {m.role === "admin" ? tr("Quitar administrador") : tr("Hacer administrador")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={cambiando !== null}
+                  onClick={() => setConfirmRemove(m)}
+                >
+                  {tr("Quitar")}
+                </Button>
+              </div>
             )}
           </div>
         ))}
       </div>
+
+      <ConfirmDialog
+        open={confirmRemove !== null}
+        title={
+          confirmRemove
+            ? `¿Quitar a ${confirmRemove.name} del equipo?`
+            : ""
+        }
+        description="Se revocarán de inmediato sus sesiones activas y perderá acceso a esta organización. Las notas y registros históricos se conservarán."
+        confirmLabel="Quitar del equipo"
+        busy={cambiando !== null}
+        onCancel={() => setConfirmRemove(null)}
+        onConfirm={() => {
+          if (confirmRemove) void quitarMiembro(confirmRemove);
+        }}
+      />
     </div>
   );
 }

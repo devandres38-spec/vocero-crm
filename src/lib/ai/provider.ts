@@ -125,15 +125,19 @@ export function resolver(
 
 /**
  * Sin organización (una llamada suelta) solo cuenta el entorno: no hay fila
- * que consultar.
+ * que consultar. En modo multi-organización (`/api/brains/*`), pasar
+ * `allowEnvFallback: false` evita cobrarle al dueño de la plataforma el
+ * consumo de un tenant que aún no configuró su propia llave.
  */
 export async function resolveAiProvider(
-  organizationId?: string
+  organizationId?: string,
+  opts?: { allowEnvFallback?: boolean }
 ): Promise<AiResolution> {
   const cred = organizationId
     ? await getAiCredentialSecret(organizationId)
     : null;
-  return resolver(cred, envAiProvider());
+  const fallback = opts?.allowEnvFallback === false ? null : envAiProvider();
+  return resolver(cred, fallback);
 }
 
 export async function estadoIaDe(organizationId: string): Promise<EstadoIa> {

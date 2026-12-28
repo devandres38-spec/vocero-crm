@@ -5,7 +5,7 @@ import { leerSesion } from "@/lib/auth/leer-sesion";
 import { rolPuede } from "@/server/api-v1/acceso";
 import { destinoVisible, validarAutorizacion } from "@/server/oauth/autorizar";
 import { OAUTH_SCOPES, PERMISOS_OAUTH } from "@/server/oauth/nucleo";
-import { negocioOAuth } from "@/server/oauth/puerta";
+import { negocioOAuth, servidorOAuth } from "@/server/oauth/puerta";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -36,31 +36,22 @@ function Aviso({ titulo, texto }: { titulo: string; texto: string }) {
  * el agente solo lo puede conceder un dueño o administrador.
  */
 export default async function AutorizarPage({ searchParams }: Props) {
-  const negocio = await negocioOAuth();
-  if (!negocio) notFound();
+  if (!servidorOAuth()) notFound();
 
   const sp = await searchParams;
   const valor = (n: string) => {
     const v = sp[n];
     return typeof v === "string" ? v : null;
   };
-  const v = await validarAutorizacion(negocio, { get: valor });
-  if (!v.ok) {
-    if ("redirigir" in v) redirect(v.redirigir);
-    return <Aviso titulo="No se puede conectar esta app" texto={v.mostrar} />;
-  }
-  const { peticion } = v;
 
   const session = await getSessionOrNull();
-  if (!session || session.organizationId !== negocio.id) {
-    // ¿Hay sesión pero de alguien sin acceso a este negocio? Mandarlo al login
-    // sería un ciclo: se le explica.
+  if (!session) {
     const cruda = await leerSesion(await headers()).catch(() => null);
     if (cruda) {
       return (
         <Aviso
-          titulo="Tu cuenta no tiene acceso a este negocio"
-          texto={`Entraste como ${cruda.user.email}, que no es parte de «${negocio.name}». Pide que te inviten o entra con otra cuenta.`}
+          titulo="Tu cuenta no tiene una organización activa"
+          texto={`Entraste como ${cruda.user.email}, pero tu cuenta no tiene una organización activa o está suspendida.`}
         />
       );
     }
@@ -69,6 +60,16 @@ export default async function AutorizarPage({ searchParams }: Props) {
     ).toString()}`;
     redirect(`/login?next=${encodeURIComponent(aqui)}`);
   }
+
+  const negocio = await negocioOAuth(session.organizationId);
+  if (!negocio) notFound();
+
+  const v = await validarAutorizacion(negocio, { get: valor });
+  if (!v.ok) {
+    if ("redirigir" in v) redirect(v.redirigir);
+    return <Aviso titulo="No se puede conectar esta app" texto={v.mostrar} />;
+  }
+  const { peticion } = v;
 
   const usuario = await leerSesion(await headers())
     .then((s) => s?.user ?? null)

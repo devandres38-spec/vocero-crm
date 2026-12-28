@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { canConfigure } from "@/lib/auth/roles";
 import { getDb, schema } from "@/lib/db";
 
@@ -6,20 +6,27 @@ import { getDb, schema } from "@/lib/db";
  * 069 — Qué puede hacer HOY la persona detrás de una llave o de una app
  * conectada por OAuth.
  *
- * En la raíz el acceso es la membresía: `owner` y `admin` configuran
- * (`canConfigure`), cualquier miembro lee y opera la Bandeja. Si a la persona
- * la sacan del equipo, su llave y sus apps dejan de servir sin que nadie tenga
- * que acordarse de revocarlas; si la bajan a miembro, dejan de configurar.
+ * En modo multi-tenant valida además que ni la persona ni su organización estén
+ * suspendidas: suspender revoca de inmediato todas sus llaves y tokens OAuth.
  */
 export const CAPACIDADES = ["read", "operate", "configure"] as const;
 export type Capacidad = (typeof CAPACIDADES)[number];
 
-/** El rol vigente de la persona en la organización, o null si ya no es del equipo. */
+/** El rol vigente de la persona en la organización activa, o null si perdió acceso. */
 export async function rolVigente(userId: string, organizationId: string): Promise<string | null> {
   const [row] = await getDb()
     .select({ role: schema.member.role })
     .from(schema.member)
-    .where(and(eq(schema.member.userId, userId), eq(schema.member.organizationId, organizationId)))
+    .innerJoin(schema.user, eq(schema.member.userId, schema.user.id))
+    .innerJoin(schema.organization, eq(schema.member.organizationId, schema.organization.id))
+    .where(
+      and(
+        eq(schema.member.userId, userId),
+        eq(schema.member.organizationId, organizationId),
+        isNull(schema.user.suspendedAt),
+        isNull(schema.organization.suspendedAt)
+      )
+    )
     .limit(1);
   return row?.role ?? null;
 }

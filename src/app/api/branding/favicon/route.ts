@@ -1,3 +1,4 @@
+import { getSessionOrNull } from "@/lib/auth/session";
 import { readMediaFile } from "@/server/whatsapp/media";
 import { getBrandingContext } from "@/server/branding";
 import { DEFAULT_BRANDING } from "@/lib/branding";
@@ -18,11 +19,12 @@ function cabeceras(mime: string, cacheable: boolean): HeadersInit {
     "content-type": mime,
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
     "x-content-type-options": "nosniff",
-    // La URL lleva `?v=` y cambia con la marca, así que se puede cachear
-    // fuerte. Sin ese sufijo —alguien pidiendo la ruta pelada— no.
+    // Multi-tenant: la respuesta depende de la cookie de sesión; nunca puede
+    // almacenarse en cachés compartidas (CDN/proxy) entre organizaciones.
     "cache-control": cacheable
-      ? "public, max-age=31536000, immutable"
-      : "public, max-age=60",
+      ? "private, max-age=31536000, immutable"
+      : "private, max-age=60",
+    vary: "Cookie",
   };
 }
 
@@ -34,8 +36,9 @@ function cabeceras(mime: string, cacheable: boolean): HeadersInit {
  */
 export async function GET(req: Request) {
   const cacheable = new URL(req.url).searchParams.has("v");
+  const session = await getSessionOrNull().catch(() => null);
 
-  const ctx = await getBrandingContext().catch(() => null);
+  const ctx = await getBrandingContext(session?.organizationId).catch(() => null);
   const branding = ctx?.branding ?? DEFAULT_BRANDING;
 
   if (ctx?.organizationId && branding.favicon) {

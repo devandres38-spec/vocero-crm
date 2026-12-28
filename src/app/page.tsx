@@ -5,9 +5,10 @@ import { guideFirst } from "@/server/onboarding/guide";
 export const dynamic = "force-dynamic";
 
 /**
- * La raíz decide a dónde se entra (issue #86): mientras falte un paso de la
- * guía de inicio o el agente siga apagado, a `/onboarding`; con todo listo,
- * a la Bandeja como siempre. Sin sesión, `/inbox` manda al login.
+ * La raíz decide a dónde se entra:
+ * - Cualquier usuario autenticado (incluido Super Admin en su propia org)
+ *   con pasos pendientes → `/onboarding`.
+ * - Resto → `/inbox` (que redirige a `/login` si no hay sesión).
  */
 export default async function Home() {
   const session = await getSessionOrNull();

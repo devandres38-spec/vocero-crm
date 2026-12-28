@@ -75,7 +75,17 @@ export type SseEvent =
       };
     };
 
-const globalForBus = globalThis as unknown as { __voceroBus?: EventEmitter };
+// atajo: bus SSE en memoria de un solo proceso (Constitución II), si se escala a múltiples réplicas migrar a Postgres LISTEN/NOTIFY o Redis pub/sub
+type ActiveStream = {
+  userId: string;
+  organizationId: string;
+  close: () => void;
+};
+
+const globalForBus = globalThis as unknown as {
+  __voceroBus?: EventEmitter;
+  __voceroSseStreams?: Set<ActiveStream>;
+};
 
 function getBus(): EventEmitter {
   if (!globalForBus.__voceroBus) {
@@ -84,6 +94,13 @@ function getBus(): EventEmitter {
     globalForBus.__voceroBus = bus;
   }
   return globalForBus.__voceroBus;
+}
+
+function getStreams(): Set<ActiveStream> {
+  if (!globalForBus.__voceroSseStreams) {
+    globalForBus.__voceroSseStreams = new Set();
+  }
+  return globalForBus.__voceroSseStreams;
 }
 
 export function publish(organizationId: string, event: SseEvent): void {
@@ -98,4 +115,45 @@ export function subscribe(
   const channel = `org:${organizationId}`;
   bus.on(channel, listener);
   return () => bus.off(channel, listener);
+}
+
+/** Registra un stream SSE vivo para poder cerrarlo de inmediato al suspender. */
+export function registerStream(
+  key: { userId: string; organizationId: string },
+  close: () => void
+): () => void {
+  const entry: ActiveStream = { ...key, close };
+  const streams = getStreams();
+  streams.add(entry);
+  return () => {
+    streams.delete(entry);
+  };
+}
+
+/** Cierra de inmediato los streams SSE abiertos de un usuario en este proceso. */
+export function closeStreamsForUser(userId: string): number {
+  const streams = getStreams();
+  let closed = 0;
+  for (const entry of [...streams]) {
+    if (entry.userId === userId) {
+      streams.delete(entry);
+      closed++;
+      entry.close();
+    }
+  }
+  return closed;
+}
+
+/** Cierra de inmediato los streams SSE abiertos de una organización en este proceso. */
+export function closeStreamsForOrganization(organizationId: string): number {
+  const streams = getStreams();
+  let closed = 0;
+  for (const entry of [...streams]) {
+    if (entry.organizationId === organizationId) {
+      streams.delete(entry);
+      closed++;
+      entry.close();
+    }
+  }
+  return closed;
 }

@@ -6,6 +6,7 @@ import {
   Kanban,
   ListChecks,
   Settings,
+  Shield,
   Sparkles,
   Users,
   type LucideIcon,
@@ -50,11 +51,14 @@ export const SETTINGS_ITEM: NavItem = {
 export function appNavGroups({
   agenda = false,
   role,
+  isSuperAdmin = false,
 }: {
   /** 015 — "Citas" solo existe si esta instancia encendió la agenda. */
   agenda?: boolean;
   /** #86 — La guía de inicio solo para quien puede configurar. */
   role?: string | null;
+  /** Multi-tenant: la sección Plataforma solo existe para Super Admin. */
+  isSuperAdmin?: boolean;
 }): NavGroup[] {
   const trabajo: NavItem[] = [
     { href: "/inbox", label: "Bandeja", icon: Inbox, badge: true },
@@ -75,12 +79,21 @@ export function appNavGroups({
     { href: "/lab", label: "Laboratorio", icon: FlaskConical }
   );
 
-  return [
+  const groups: NavGroup[] = [
     { title: "Trabajo", items: trabajo },
     { title: "Agente", items: agente },
     // 019 — Se mide al final: primero se atiende y se organiza.
     { items: [{ href: "/results", label: "Resultados", icon: ChartColumn }] },
   ];
+
+  if (isSuperAdmin) {
+    groups.push({
+      title: "Plataforma",
+      items: [{ href: "/admin", label: "Administración", icon: Shield }],
+    });
+  }
+
+  return groups;
 }
 
 export type SettingsLink = { href: string; label: string };

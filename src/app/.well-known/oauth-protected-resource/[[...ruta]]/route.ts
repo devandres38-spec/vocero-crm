@@ -1,5 +1,5 @@
 import { metadatosRecurso } from "@/server/oauth/nucleo";
-import { conCors, negocioOAuth, noExiste, preflight } from "@/server/oauth/puerta";
+import { conCors, noExiste, preflight, servidorOAuth } from "@/server/oauth/puerta";
 
 export const dynamic = "force-dynamic";
 
@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
  * que es la que anuncia el 401 del MCP.
  */
 export async function GET() {
-  const negocio = await negocioOAuth();
-  if (!negocio) return noExiste();
-  return conCors(Response.json(metadatosRecurso(negocio.origen), { headers: { "Cache-Control": "public, max-age=300" } }));
+  const srv = servidorOAuth();
+  if (!srv) return noExiste();
+  return conCors(Response.json(metadatosRecurso(srv.origen), { headers: { "Cache-Control": "public, max-age=300" } }));
 }
 
 export const OPTIONS = preflight;

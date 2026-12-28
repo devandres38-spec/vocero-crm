@@ -20,7 +20,7 @@ import { abrirConversacionDeAviso } from "./avisos-de-mensajes";
 
 /** Algún diálogo o menú abierto: los atajos de una tecla no actúan (D4). */
 export function hayDialogoAbierto(): boolean {
-  return document.querySelector('[role="dialog"], [role="menu"]') !== null;
+  return document.querySelector('[role="dialog"], [role="menu"], dialog[open]') !== null;
 }
 
 type Conversacion = { id: string; contact: { name: string; phone: string | null } };
@@ -31,7 +31,15 @@ type Resultado =
 const MAX_CONVERSACIONES = 8;
 const SIN_CONVERSACIONES: Conversacion[] = [];
 
-export function AtajosGlobales({ agenda, role }: { agenda: boolean; role: string }) {
+export function AtajosGlobales({
+  agenda,
+  role,
+  isSuperAdmin = false,
+}: {
+  agenda: boolean;
+  role: string;
+  isSuperAdmin?: boolean;
+}) {
   const [abierto, setAbierto] = useState<"barra" | "ayuda" | null>(null);
 
   useEffect(() => {
@@ -51,7 +59,14 @@ export function AtajosGlobales({ agenda, role }: { agenda: boolean; role: string
   }, []);
 
   if (abierto === "barra") {
-    return <BarraDeComandos agenda={agenda} role={role} onClose={() => setAbierto(null)} />;
+    return (
+      <BarraDeComandos
+        agenda={agenda}
+        role={role}
+        isSuperAdmin={isSuperAdmin}
+        onClose={() => setAbierto(null)}
+      />
+    );
   }
   if (abierto === "ayuda") return <AyudaAtajos onClose={() => setAbierto(null)} />;
   return null;
@@ -73,10 +88,12 @@ function Velo({ onClose, children }: { onClose: () => void; children: React.Reac
 function BarraDeComandos({
   agenda,
   role,
+  isSuperAdmin,
   onClose,
 }: {
   agenda: boolean;
   role: string;
+  isSuperAdmin: boolean;
   onClose: () => void;
 }) {
   const { t: tr, text: tx } = useI18n();
@@ -105,7 +122,10 @@ function BarraDeComandos({
   }, [vigenteAlAbrir]);
 
   const resultados = useMemo<Resultado[]>(() => {
-    const pantallas = [...appNavGroups({ agenda, role }).flatMap((g) => g.items), SETTINGS_ITEM]
+    const pantallas = [
+      ...appNavGroups({ agenda, role, isSuperAdmin }).flatMap((g) => g.items),
+      SETTINGS_ITEM,
+    ]
       .filter((item) => matchesQuery(q, { text: [tx(item.label)] }))
       .map((item) => ({ clase: "pantalla" as const, item }));
     const convs = conversaciones
@@ -113,7 +133,7 @@ function BarraDeComandos({
       .slice(0, MAX_CONVERSACIONES)
       .map((conv) => ({ clase: "conversacion" as const, conv }));
     return [...pantallas, ...convs];
-  }, [q, conversaciones, agenda, role, tx]);
+  }, [q, conversaciones, agenda, role, isSuperAdmin, tx]);
 
   useEffect(() => {
     listaRef.current

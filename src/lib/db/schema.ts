@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
@@ -30,23 +31,36 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  /** Rol global de plataforma: único autorizado para crear organizaciones y administrar tenants. */
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+  /** Organización principal propia (especialmente para el Super Admin: protegida contra autobloqueo). */
+  primaryOrganizationId: text("primary_organization_id").references(
+    (): AnyPgColumn => organization.id,
+    { onDelete: "set null" }
+  ),
+  /** Si no es null, la cuenta está suspendida y no puede iniciar sesión ni operar. */
+  suspendedAt: timestamp("suspended_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const session = pgTable("session", {
-  id: text("id").primaryKey(),
-  expiresAt: timestamp("expires_at").notNull(),
-  token: text("token").notNull().unique(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-  ipAddress: text("ip_address"),
-  userAgent: text("user_agent"),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  activeOrganizationId: text("active_organization_id"),
-});
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at").notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    activeOrganizationId: text("active_organization_id"),
+  },
+  (t) => [index("session_user_idx").on(t.userId)]
+);
 
 export const account = pgTable("account", {
   id: text("id").primaryKey(),
@@ -80,37 +94,56 @@ export const organization = pgTable("organization", {
   name: text("name").notNull(),
   slug: text("slug").unique(),
   logo: text("logo"),
+  /** Si no es null, la organización está suspendida (bloquea acceso UI, API, webhooks y cerebro). */
+  suspendedAt: timestamp("suspended_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   metadata: text("metadata"),
 });
 
-export const member = pgTable("member", {
-  id: text("id").primaryKey(),
-  organizationId: text("organization_id")
-    .notNull()
-    .references(() => organization.id, { onDelete: "cascade" }),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  role: text("role").notNull().default("member"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const member = pgTable(
+  "member",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("member"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("member_org_user_uq").on(t.organizationId, t.userId),
+    index("member_user_idx").on(t.userId),
+  ]
+);
 
-export const invitation = pgTable("invitation", {
-  id: text("id").primaryKey(),
-  organizationId: text("organization_id")
-    .notNull()
-    .references(() => organization.id, { onDelete: "cascade" }),
-  email: text("email").notNull(),
-  role: text("role"),
-  status: text("status").notNull().default("pending"),
-  expiresAt: timestamp("expires_at").notNull(),
-  inviterId: text("inviter_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  // better-auth 1.7 lo exige en el plugin organization (las filas viejas toman now()).
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const invitation = pgTable(
+  "invitation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role"),
+    status: text("status").notNull().default("pending"),
+    expiresAt: timestamp("expires_at").notNull(),
+    inviterId: text("inviter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Hash SHA-256 del enlace de invitación de un solo uso (el token crudo solo se muestra al crearla). */
+    tokenHash: text("token_hash").unique(),
+    acceptedAt: timestamp("accepted_at"),
+    acceptedUserId: text("accepted_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // better-auth 1.7 lo exige en el plugin organization (las filas viejas toman now()).
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("invitation_org_status_idx").on(t.organizationId, t.status)]
+);
 
 /* ============================================================
  * Dominio (toda tabla lleva organization_id NOT NULL + índice org-first)
@@ -1405,6 +1438,10 @@ export const dispatch = pgTable(
     safetyNetAt: timestamp("safety_net_at"),
     /** Motivo del último fallo. Nunca el cuerpo firmado ni la llave. */
     lastError: text("last_error"),
+    /** Idempotencia de `/api/brains/messages`: mensaje saliente ya enviado para este dispatch. */
+    replyMessageId: text("reply_message_id"),
+    /** Lease atómico en vuelo para evitar envíos duplicados concurrentes del mismo dispatch. */
+    replyClaimedAt: timestamp("reply_claimed_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -1615,9 +1652,10 @@ export const oauthClient = pgTable(
   {
     /** El `client_id` que ve el cliente. */
     id: text("id").primaryKey(),
-    organizationId: text("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
+    /** Null para clientes públicos de plataforma (RFC 7591); los grants/tokens siguen atados a una org. */
+    organizationId: text("organization_id").references(() => organization.id, {
+      onDelete: "cascade",
+    }),
     /** `client_name` tal como lo mandó el cliente: no es de fiar, se enseña junto al host de regreso. */
     name: text("name").notNull(),
     redirectUris: text("redirect_uris").array().notNull(),
