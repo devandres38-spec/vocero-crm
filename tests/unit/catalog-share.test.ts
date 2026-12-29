@@ -24,6 +24,8 @@ describe("catalog-share", () => {
       expect(clientRules.maxTextBytes).toBe(serverCaps.maxTextBytes);
       expect(clientRules.maxTextChars).toBe(serverCaps.maxTextChars);
       expect(clientRules.outboundMedia).toBe(serverCaps.outboundMedia);
+      expect(clientRules.outboundImages).toBe(serverCaps.outboundImages);
+      expect(clientRules.outboundDocuments).toBe(serverCaps.outboundDocuments);
     }
   });
 

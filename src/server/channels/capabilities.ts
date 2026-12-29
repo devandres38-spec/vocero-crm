@@ -54,6 +54,10 @@ export type ChannelCapabilities = {
   maxOutboundPerWindow: number | null;
   /** ¿Se pueden mandar adjuntos por este canal hoy? */
   outboundMedia: boolean;
+  /** ¿Se pueden mandar imágenes (JPEG/PNG) por este canal hoy? */
+  outboundImages: boolean;
+  /** ¿Se pueden mandar documentos (PDF, etc.) por este canal hoy? */
+  outboundDocuments: boolean;
   /**
    * 028 — ¿Admite ubicación y contactos? Son mensajes de WhatsApp: en los
    * demás canales el compositor ni los ofrece.
@@ -89,6 +93,8 @@ export const CHANNEL_CAPABILITIES: Record<Channel, ChannelCapabilities> = {
     maxTextChars: 4096,
     maxOutboundPerWindow: null,
     outboundMedia: true,
+    outboundImages: true,
+    outboundDocuments: true,
     structuredMessages: true,
     deliveryReceipts: true,
     quoteReplies: true,
@@ -105,6 +111,8 @@ export const CHANNEL_CAPABILITIES: Record<Channel, ChannelCapabilities> = {
     maxTextChars: null,
     maxOutboundPerWindow: null,
     outboundMedia: false,
+    outboundImages: false,
+    outboundDocuments: false,
     structuredMessages: false,
     deliveryReceipts: false,
     quoteReplies: false,
@@ -123,6 +131,8 @@ export const CHANNEL_CAPABILITIES: Record<Channel, ChannelCapabilities> = {
     maxTextChars: null,
     maxOutboundPerWindow: null,
     outboundMedia: false,
+    outboundImages: false,
+    outboundDocuments: false,
     structuredMessages: false,
     deliveryReceipts: false,
     quoteReplies: false,
@@ -144,6 +154,8 @@ export const CHANNEL_CAPABILITIES: Record<Channel, ChannelCapabilities> = {
     maxTextChars: 6000,
     maxOutboundPerWindow: 10,
     outboundMedia: false,
+    outboundImages: false,
+    outboundDocuments: false,
     structuredMessages: false,
     deliveryReceipts: false,
     quoteReplies: false,

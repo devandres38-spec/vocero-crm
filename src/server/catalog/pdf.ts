@@ -72,6 +72,8 @@ export type CatalogPdfRenderInput = {
 export type GeneratedCatalogPdf = {
   buffer: Buffer;
   filename: string;
+  title: string;
+  selectedCategoryNames: string[];
   itemCount: number;
   totalMatching: number;
   truncated: boolean;
@@ -914,6 +916,8 @@ export async function generateCatalogPdf(
   return {
     buffer,
     filename,
+    title: appearance.title,
+    selectedCategoryNames,
     itemCount: cappedItems.length,
     totalMatching,
     truncated,

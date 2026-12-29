@@ -20,6 +20,11 @@ import {
   type CatalogKind,
   type ResolvedCatalogAppearance,
 } from "@/lib/catalog";
+import {
+  buildCatalogShareUrl,
+  normalizeCategoryIdList,
+} from "@/lib/catalog-share";
+import type { Channel } from "@/lib/channels";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -28,6 +33,7 @@ import { formatMoneyCents } from "@/lib/money";
 import { getRegionProfile } from "@/lib/region";
 import { borrarMedia, guardarMedia } from "@/lib/storage/medios";
 import { getBranding } from "@/server/branding";
+import { capabilitiesFor } from "@/server/channels/capabilities";
 
 export type CatalogDomainErrorCode =
   | "category_not_found"
@@ -142,6 +148,9 @@ export type PublicCatalogPayload = PublicCatalogOrg & {
 export type BrainCatalogSummary = {
   publicUrl: string;
   totalItems: number;
+  currency: string;
+  supportsImages: boolean;
+  supportsDocuments: boolean;
   categories: PublicCatalogCategory[];
   hasUncategorized: boolean;
 };
@@ -1344,7 +1353,7 @@ async function resolvePublicOrgBySlug(
   };
 }
 
-async function isOrganizationCatalogPublished(
+export async function isOrganizationCatalogPublished(
   organizationId: string
 ): Promise<boolean> {
   const db = getDb();
@@ -1356,7 +1365,7 @@ async function isOrganizationCatalogPublished(
   return extractCatalogAppearance(org?.metadata ?? null).published;
 }
 
-async function listVisibleCategoriesInOrder(
+export async function listVisibleCategoriesInOrder(
   organizationId: string
 ): Promise<PublicCatalogCategory[]> {
   const db = getDb();
@@ -1515,12 +1524,13 @@ export async function getPublicCatalogItemBySlug(
 
 export async function getCatalogSummaryForBrain(
   organizationId: string,
-  slug: string
+  slug: string,
+  channel: Channel = "whatsapp"
 ): Promise<BrainCatalogSummary | null> {
   if (!(await isOrganizationCatalogPublished(organizationId))) return null;
 
   const db = getDb();
-  const [[counts], categories] = await Promise.all([
+  const [[counts], categories, branding] = await Promise.all([
     db
       .select({
         total: sql<number>`count(*)::int`,
@@ -1535,14 +1545,19 @@ export async function getCatalogSummaryForBrain(
         )
       ),
     listVisibleCategoriesInOrder(organizationId),
+    getBranding(organizationId),
   ]);
 
   const totalItems = Number(counts?.total ?? 0);
   if (totalItems === 0) return null;
 
+  const caps = capabilitiesFor(channel);
   return {
     publicUrl: buildCatalogUrl(getEnv().APP_BASE_URL, slug),
     totalItems,
+    currency: branding.currency,
+    supportsImages: caps.outboundImages,
+    supportsDocuments: caps.outboundDocuments,
     categories,
     hasUncategorized: Number(counts?.uncategorized ?? 0) > 0,
   };
@@ -1554,6 +1569,7 @@ export async function searchCatalogForBrain(
   filters: {
     q?: string | null;
     categoryId?: string | null;
+    categoryIds?: readonly string[] | null;
     category?: string | null;
     kind?: CatalogKind | null;
     maxPriceCents?: number | null;
@@ -1561,6 +1577,7 @@ export async function searchCatalogForBrain(
   }
 ): Promise<{
   publicUrl: string;
+  filteredUrl: string;
   total: number;
   categories: PublicCatalogCategory[];
   items: {
@@ -1574,12 +1591,15 @@ export async function searchCatalogForBrain(
     priceFormatted: string | null;
     summary: string | null;
     url: string;
+    hasImage: boolean;
   }[];
 }> {
   const baseUrl = getEnv().APP_BASE_URL;
+  const publicUrl = buildCatalogUrl(baseUrl, slug);
   if (!(await isOrganizationCatalogPublished(organizationId))) {
     return {
-      publicUrl: buildCatalogUrl(baseUrl, slug),
+      publicUrl,
+      filteredUrl: publicUrl,
       total: 0,
       categories: [],
       items: [],
@@ -1608,16 +1628,48 @@ export async function searchCatalogForBrain(
     );
   }
 
+  const multiIds = normalizeCategoryIdList(filters.categoryIds);
   const categoryId = filters.categoryId?.trim();
   const categoryName = filters.category?.trim();
-  if (categoryId === UNCATEGORIZED_FILTER) {
+  const effectiveUrlCategoryIds: string[] = [];
+
+  if (multiIds.length > 0) {
+    const hasUncat = multiIds.includes(UNCATEGORIZED_FILTER);
+    const realIds = multiIds.filter((id) => id !== UNCATEGORIZED_FILTER);
+    if (hasUncat && realIds.length > 0) {
+      extra.push(
+        or(
+          isNull(schema.catalogItem.categoryId),
+          inArray(schema.catalogItem.categoryId, realIds)
+        )!
+      );
+    } else if (hasUncat) {
+      extra.push(isNull(schema.catalogItem.categoryId));
+    } else if (realIds.length > 0) {
+      extra.push(inArray(schema.catalogItem.categoryId, realIds));
+    }
+    // Conserva orden configurado para la URL filtrada
+    const reqSet = new Set(multiIds);
+    for (const cat of categories) {
+      if (reqSet.has(cat.id)) effectiveUrlCategoryIds.push(cat.id);
+    }
+    if (hasUncat) effectiveUrlCategoryIds.push(UNCATEGORIZED_FILTER);
+  } else if (categoryId === UNCATEGORIZED_FILTER) {
     extra.push(isNull(schema.catalogItem.categoryId));
+    effectiveUrlCategoryIds.push(UNCATEGORIZED_FILTER);
   } else if (categoryId) {
     extra.push(eq(schema.catalogItem.categoryId, categoryId));
+    if (categories.some((c) => c.id === categoryId)) {
+      effectiveUrlCategoryIds.push(categoryId);
+    }
   } else if (categoryName) {
     extra.push(
       sql`lower(${schema.catalogCategory.name}) = lower(${categoryName})`
     );
+    const matched = categories.find(
+      (c) => c.name.toLowerCase() === categoryName.toLowerCase()
+    );
+    if (matched) effectiveUrlCategoryIds.push(matched.id);
   }
 
   if (filters.kind === "product" || filters.kind === "service") {
@@ -1629,7 +1681,9 @@ export async function searchCatalogForBrain(
     Number.isFinite(filters.maxPriceCents) &&
     filters.maxPriceCents >= 0
   ) {
-    extra.push(lte(schema.catalogItem.priceCents, Math.trunc(filters.maxPriceCents)));
+    // Postgres `integer` (int4) admite hasta 2_147_483_647 centavos; evita 22003 en presupuestos COP altos.
+    const clampedCents = Math.min(Math.trunc(filters.maxPriceCents), 2_147_483_647);
+    extra.push(lte(schema.catalogItem.priceCents, clampedCents));
   }
 
   const rows = await db
@@ -1653,8 +1707,33 @@ export async function searchCatalogForBrain(
     )
     .limit(limit);
 
+  const returnedIds = rows.map((r) => r.item.id);
+  const itemsWithImage = new Set<string>();
+  if (returnedIds.length > 0) {
+    const imgRows = await db
+      .select({ itemId: schema.catalogItemImage.itemId })
+      .from(schema.catalogItemImage)
+      .where(
+        scoped(
+          schema.catalogItemImage.organizationId,
+          organizationId,
+          inArray(schema.catalogItemImage.itemId, returnedIds)
+        )
+      )
+      .groupBy(schema.catalogItemImage.itemId);
+    for (const r of imgRows) itemsWithImage.add(r.itemId);
+  }
+
+  const filteredUrl =
+    effectiveUrlCategoryIds.length > 0
+      ? buildCatalogShareUrl(baseUrl, slug, {
+          categoryIds: effectiveUrlCategoryIds,
+        })
+      : publicUrl;
+
   return {
-    publicUrl: buildCatalogUrl(baseUrl, slug),
+    publicUrl,
+    filteredUrl,
     total: rows.length,
     categories,
     items: rows.map(({ item, categoryName: resolvedCategory }) => {
@@ -1677,6 +1756,7 @@ export async function searchCatalogForBrain(
         ),
         summary,
         url: buildCatalogUrl(baseUrl, slug, item.id),
+        hasImage: itemsWithImage.has(item.id),
       };
     }),
   };

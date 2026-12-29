@@ -101,7 +101,7 @@ export async function GET(req: Request) {
     resolveAiProvider(organizationId, { allowEnvFallback: isMockEnabled() }),
     getBranding(organizationId),
     businessTimezone(organizationId),
-    getCatalogSummaryForBrain(organizationId, auth.slug),
+    getCatalogSummaryForBrain(organizationId, auth.slug, conversation.channel),
   ]);
 
   const nextStages = leadRows[0]

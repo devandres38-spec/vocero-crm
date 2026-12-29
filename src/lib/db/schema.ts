@@ -2004,3 +2004,55 @@ export const catalogItemImage = pgTable(
     ),
   ]
 );
+
+/**
+ * Reserva atómica e historial de comparticiones de catálogo enviadas por Nea
+ * (`POST /api/brains/catalog/share`).
+ *
+ * - Reserva previa al envío (`status = 'claimed'`, `claimed_at`) con unicidad
+ *   en `(organization_id, dispatch_id, share_kind, target_key)` para prevenir
+ *   envíos duplicados ante concurrencia, reintentos y fallos parciales.
+ * - No toca `dispatch.reply_message_id` (reservado a la respuesta textual de
+ *   `POST /api/brains/messages`).
+ */
+export const brainCatalogShare = pgTable(
+  "brain_catalog_share",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    dispatchId: text("dispatch_id")
+      .notNull()
+      .references(() => dispatch.id, { onDelete: "cascade" }),
+    shareKind: text("share_kind", { enum: ["item", "pdf"] }).notNull(),
+    targetKey: text("target_key").notNull(),
+    status: text("status", { enum: ["claimed", "sent"] })
+      .notNull()
+      .default("claimed"),
+    messageId: text("message_id").references(() => message.id, {
+      onDelete: "set null",
+    }),
+    claimedAt: timestamp("claimed_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bcs_org_dispatch_kind_target_uq").on(
+      t.organizationId,
+      t.dispatchId,
+      t.shareKind,
+      t.targetKey
+    ),
+    index("bcs_org_conv_kind_target_idx").on(
+      t.organizationId,
+      t.conversationId,
+      t.shareKind,
+      t.targetKey,
+      t.createdAt
+    ),
+  ]
+);

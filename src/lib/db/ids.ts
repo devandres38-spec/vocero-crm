@@ -63,6 +63,7 @@ const prefixes = {
   catalogCategory: "ccat",
   catalogItem: "citm",
   catalogImage: "cimg",
+  brainCatalogShare: "bcs",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

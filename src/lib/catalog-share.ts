@@ -9,6 +9,8 @@ export type ChannelShareRule = {
   maxTextBytes: number | null;
   maxTextChars: number | null;
   outboundMedia: boolean;
+  outboundImages: boolean;
+  outboundDocuments: boolean;
 };
 
 /**
@@ -22,24 +24,32 @@ export const CHANNEL_SHARE_RULES: Record<Channel, ChannelShareRule> = {
     maxTextBytes: null,
     maxTextChars: 4096,
     outboundMedia: true,
+    outboundImages: true,
+    outboundDocuments: true,
   },
   instagram: {
     textFormat: "plain",
     maxTextBytes: 1000,
     maxTextChars: null,
     outboundMedia: false,
+    outboundImages: false,
+    outboundDocuments: false,
   },
   messenger: {
     textFormat: "plain",
     maxTextBytes: 2000,
     maxTextChars: null,
     outboundMedia: false,
+    outboundImages: false,
+    outboundDocuments: false,
   },
   tiktok: {
     textFormat: "plain",
     maxTextBytes: null,
     maxTextChars: 6000,
     outboundMedia: false,
+    outboundImages: false,
+    outboundDocuments: false,
   },
 };
 

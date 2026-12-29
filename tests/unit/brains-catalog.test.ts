@@ -7,8 +7,10 @@ import { newId } from "@/lib/db/ids";
 import { resetRateLimit } from "@/lib/rate-limit";
 import { credencialDerivada } from "@/server/brains/auth";
 import {
+  addCatalogImage,
   createCatalogCategory,
   createCatalogItem,
+  deleteCatalogItem,
   getCatalogSummaryForBrain,
   reorderCatalogCategories,
 } from "@/server/catalog/store";
@@ -35,6 +37,11 @@ function loadLocalEnvIfPresent(): void {
 loadLocalEnvIfPresent();
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
+const MINIMAL_PNG = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49,
+  0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02,
+  0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
+]);
 const TEST_BOT_SECRET =
   process.env.BOT_API_KEY && process.env.BOT_API_KEY.length >= 16
     ? process.env.BOT_API_KEY
@@ -98,6 +105,11 @@ describe.skipIf(!HAS_DB)("GET /api/brains/catalog y /api/brains/catalog/[id]", (
       priceCents: 65_000_00,
       visible: true,
     });
+    await addCatalogImage(orgAId, item1.id, {
+      bytes: MINIMAL_PNG,
+      mimeType: "image/png",
+      alt: "Aceite lavanda",
+    });
     const item2 = await createCatalogItem(orgAId, {
       kind: "service",
       name: "Masaje relajante 60 min",
@@ -130,6 +142,9 @@ describe.skipIf(!HAS_DB)("GET /api/brains/catalog y /api/brains/catalog/[id]", (
     if (originalBotKey === undefined) delete process.env.BOT_API_KEY;
     else process.env.BOT_API_KEY = originalBotKey;
 
+    if (visibleItemId) {
+      await deleteCatalogItem(orgAId, visibleItemId).catch(() => {});
+    }
     const db = getDb();
     await db.delete(schema.organization).where(eq(schema.organization.id, orgAId));
     await db.delete(schema.organization).where(eq(schema.organization.id, orgBId));
@@ -160,6 +175,32 @@ describe.skipIf(!HAS_DB)("GET /api/brains/catalog y /api/brains/catalog/[id]", (
     ]);
     expect(body.items[0].url).toContain(`/catalogo/${slugA}/${visibleItemId}`);
     expect(body.items[0].priceFormatted).toContain("65.000");
+    expect(body.items[0].hasImage).toBe(true);
+    expect(body.items[1].hasImage).toBe(false);
+    expect(body.filteredUrl).toBe(body.publicUrl);
+
+    // Filtrado multi-categoría devuelve filteredUrl exacto
+    const resMulti = await brainsCatalogGet(
+      new Request(
+        `http://localhost/api/brains/catalog?categoryIds=${encodeURIComponent(catFirstId)},${encodeURIComponent(catSecondId)}`,
+        { headers: headersFor(orgAId, slugA) }
+      )
+    );
+    const bodyMulti = await resMulti.json();
+    expect(bodyMulti.items).toHaveLength(2);
+    expect(bodyMulti.filteredUrl).toContain(
+      `/catalogo/${slugA}?categorias=${catFirstId},${catSecondId}`
+    );
+
+    // Resumen por canal distingue imágenes y documentos independientemente
+    const summaryWa = await getCatalogSummaryForBrain(orgAId, slugA, "whatsapp");
+    expect(summaryWa?.currency).toBe("COP");
+    expect(summaryWa?.supportsImages).toBe(true);
+    expect(summaryWa?.supportsDocuments).toBe(true);
+
+    const summaryIg = await getCatalogSummaryForBrain(orgAId, slugA, "instagram");
+    expect(summaryIg?.supportsImages).toBe(false);
+    expect(summaryIg?.supportsDocuments).toBe(false);
 
     // Filtrado por nombre de categoría y precio máximo
     const resMax = await brainsCatalogGet(
@@ -171,6 +212,17 @@ describe.skipIf(!HAS_DB)("GET /api/brains/catalog y /api/brains/catalog/[id]", (
     const bodyMax = await resMax.json();
     expect(bodyMax.items).toHaveLength(1);
     expect(bodyMax.items[0].id).toBe(visibleItemId);
+
+    // Presupuesto alto en COP (> int4 max en centavos) no debe producir 500 por overflow Postgres 22003
+    const resHugeBudget = await brainsCatalogGet(
+      new Request(
+        `http://localhost/api/brains/catalog?maxPriceCents=3000000000`,
+        { headers: headersFor(orgAId, slugA) }
+      )
+    );
+    expect(resHugeBudget.status).toBe(200);
+    const bodyHuge = await resHugeBudget.json();
+    expect(bodyHuge.items).toHaveLength(2);
   });
 
   it("bloquea acceso a ítems ocultos, ítems de otro tenant, credenciales cruzadas y tenants suspendidos", async () => {

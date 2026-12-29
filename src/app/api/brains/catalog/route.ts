@@ -1,4 +1,5 @@
 import { type CatalogKind } from "@/lib/catalog";
+import { parseCatalogCategoryParams } from "@/lib/catalog-share";
 import { requireBrainAuth } from "@/server/brains/auth";
 import { searchCatalogForBrain } from "@/server/catalog/store";
 
@@ -27,6 +28,10 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const q = url.searchParams.get("q");
+  const rawCategoryIds = url.searchParams.get("categoryIds");
+  const categoryIds = parseCatalogCategoryParams({
+    categorias: rawCategoryIds,
+  });
   const categoryId = url.searchParams.get("categoryId");
   const category = url.searchParams.get("category");
   const kind = parseKind(url.searchParams.get("kind"));
@@ -37,6 +42,7 @@ export async function GET(req: Request) {
 
   const result = await searchCatalogForBrain(auth.organizationId, auth.slug, {
     q,
+    categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
     categoryId,
     category,
     kind,

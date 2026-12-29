@@ -608,6 +608,8 @@ export async function sendMediaMessage(input: {
   replyToMessageId?: string;
   /** 044: grabado en el compositor; sale como nota de voz si es Ogg/Opus. */
   voz?: boolean;
+  /** Cuando `true`, el envío viene de Nea (aplica ventana IA y `origin: "ai"`). */
+  aiGenerated?: boolean;
 }): Promise<SendResult> {
   // 044: un WebM grabado se pasa a Ogg antes de validar (WhatsApp no acepta WebM).
   const audio = input.file.mimeType.startsWith("audio/")
@@ -617,10 +619,26 @@ export async function sendMediaMessage(input: {
   // Validación previa (FR-007): tipo y tamaño antes de tocar disco o red.
   const kind = validateOutgoing(file.mimeType, file.data.byteLength);
 
-  const target = await prepareSend(input.conversationId, input.organizationId);
+  const target = await prepareSend(
+    input.conversationId,
+    input.organizationId,
+    input.aiGenerated ?? false
+  );
+  if (
+    input.aiGenerated &&
+    (!target.conversation.aiEnabled || target.conversation.handoffAt)
+  ) {
+    throw new IaPausadaEnEnvio("La IA está en pausa en esta conversación");
+  }
   const { credentials } = target;
   const sendCaps = capabilitiesFor(target.conversation.channel);
-  if (!sendCaps.outboundMedia) {
+  const supportsKind =
+    kind === "image"
+      ? sendCaps.outboundImages
+      : kind === "document"
+        ? sendCaps.outboundDocuments
+        : sendCaps.outboundMedia;
+  if (!supportsKind || !credentials) {
     throw new SendError(
       "meta_error",
       `Todavía no se pueden enviar adjuntos por ${sendCaps.label}; manda el texto`
@@ -685,7 +703,8 @@ export async function sendMediaMessage(input: {
       type: kind,
       text: null,
       status: "pending",
-      origin: "operator",
+      aiGenerated: input.aiGenerated ?? false,
+      origin: input.aiGenerated ? "ai" : "operator",
       mediaAssetId: assetId,
       media: asset,
       cita,
@@ -717,7 +736,8 @@ export async function sendMediaMessage(input: {
       text: null,
       status: "failed",
       error: sendErr.message,
-      origin: "operator",
+      aiGenerated: input.aiGenerated ?? false,
+      origin: input.aiGenerated ? "ai" : "operator",
       mediaAssetId: assetId,
       media: asset,
       cita,

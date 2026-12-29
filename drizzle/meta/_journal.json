@@ -295,6 +295,13 @@
       "when": 1798447777888,
       "tag": "0041_damp_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798504334783,
+      "tag": "0042_open_lifeguard",
+      "breakpoints": true
     }
   ]
 }
