@@ -355,6 +355,14 @@ export function InboxClient({
       quitarConversacion(conversationId);
       void refetchJunta();
     },
+    onQuoteUpdated: ({ conversationId }) => {
+      if (
+        selectedIdRef.current &&
+        (!conversationId || conversationId === selectedIdRef.current)
+      ) {
+        void refetchEventos(selectedIdRef.current);
+      }
+    },
     onReconnect: () => {
       // Catch-up tras reconexión (contrato sse.md): refetch completo.
       void refetchJunta();

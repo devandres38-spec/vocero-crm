@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   ChartColumn,
+  FileText,
   FlaskConical,
   Inbox,
   Kanban,
@@ -66,6 +67,7 @@ export function appNavGroups({
     { href: "/pipeline", label: "Pipeline", icon: Kanban },
     { href: "/contacts", label: "Contactos", icon: Users },
     { href: "/catalog", label: "Catálogo", icon: Store },
+    { href: "/quotes", label: "Cotizaciones", icon: FileText },
   ];
   // Citas va después de Contactos: es el paso siguiente de un trato, no una
   // sección aparte.

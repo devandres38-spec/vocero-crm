@@ -1,7 +1,13 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
-import { textoEventoEtapa, textoTraspaso, textoVuelta, type EventoHiloDto } from "@/lib/eventos-hilo";
+import {
+  textoEventoCotizacion,
+  textoEventoEtapa,
+  textoTraspaso,
+  textoVuelta,
+  type EventoHiloDto,
+} from "@/lib/eventos-hilo";
 import { vueltasDeConversacion } from "@/server/inbox/reactivacion";
 
 /**
@@ -97,6 +103,53 @@ export async function eventosDeConversacion(
       tipo: "traspaso",
       texto: textoTraspaso(conv.handoffReason),
       createdAt: conv.handoffAt.toISOString(),
+    });
+  }
+
+  // Respuestas de cotizaciones (aceptación o rechazo del cliente), aisladas por scope live/test.
+  const quoteMatch = conv.isTest
+    ? eq(schema.quote.conversationId, conversationId)
+    : or(
+        eq(schema.quote.conversationId, conversationId),
+        and(
+          isNull(schema.quote.conversationId),
+          eq(schema.quote.contactId, conv.contactId)
+        )
+      );
+  const quoteRows = await db
+    .select({
+      id: schema.quote.id,
+      number: schema.quote.number,
+      status: schema.quote.status,
+      respondedAt: schema.quote.respondedAt,
+      clientResponseNote: schema.quote.clientResponseNote,
+    })
+    .from(schema.quote)
+    .where(
+      scoped(
+        schema.quote.organizationId,
+        organizationId,
+        eq(schema.quote.isTest, conv.isTest),
+        inArray(schema.quote.status, ["accepted", "rejected"]),
+        isNotNull(schema.quote.respondedAt),
+        quoteMatch
+      )
+    )
+    .orderBy(asc(schema.quote.respondedAt));
+
+  for (const q of quoteRows) {
+    if (!q.respondedAt || (q.status !== "accepted" && q.status !== "rejected")) {
+      continue;
+    }
+    eventos.push({
+      id: `quote-response-${q.id}`,
+      tipo: q.status === "accepted" ? "cotizacion_aceptada" : "cotizacion_rechazada",
+      texto: textoEventoCotizacion({
+        number: q.number,
+        status: q.status,
+        clientResponseNote: q.clientResponseNote,
+      }),
+      createdAt: q.respondedAt.toISOString(),
     });
   }
 

@@ -39,12 +39,14 @@ export async function judgeCase(input: {
   transcript: { role: "cliente" | "agente" | "sistema"; text: string }[];
   kbText: string;
   behaviorText: string;
+  catalogText?: string;
 }): Promise<JudgeOutcome> {
   const { system, user } = buildJudgePrompt({
     persona: input.personaKey,
     transcript: input.transcript,
     kbText: input.kbText,
     behaviorText: input.behaviorText,
+    catalogText: input.catalogText,
   });
   const result = await chatJson(
     Verdict,

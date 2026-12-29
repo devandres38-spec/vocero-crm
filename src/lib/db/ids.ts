@@ -64,6 +64,10 @@ const prefixes = {
   catalogItem: "citm",
   catalogImage: "cimg",
   brainCatalogShare: "bcs",
+  // Cotizaciones multi-tenant
+  quote: "qt",
+  quoteItem: "qti",
+  brainQuoteOp: "bqo",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

@@ -65,6 +65,15 @@ export type SseEvent =
   | { type: "followup.updated"; data: { conversationId: string } }
   /** 015 — algo cambió en la agenda: la pantalla de Citas se refresca sola. */
   | { type: "booking.updated"; data: { bookingId: string } }
+  /** Cotizaciones — creación, emisión, envío, respuesta del cliente o anulación. */
+  | {
+      type: "quote.updated";
+      data: {
+        quoteId: string;
+        contactId: string | null;
+        conversationId: string | null;
+      };
+    }
   | {
       type: "lab.run";
       data: {

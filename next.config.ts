@@ -47,6 +47,15 @@ const nextConfig: NextConfig = {
           { key: "Vary", value: "Cookie" },
         ],
       },
+      {
+        source: "/cotizacion/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, max-age=0" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
     ];
   },
 };

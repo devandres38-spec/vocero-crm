@@ -302,6 +302,20 @@
       "when": 1798504334783,
       "tag": "0042_open_lifeguard",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798510532487,
+      "tag": "0043_eminent_madrox",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798563401081,
+      "tag": "0044_sweet_shadow_king",
+      "breakpoints": true
     }
   ]
 }

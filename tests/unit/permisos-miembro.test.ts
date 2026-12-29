@@ -19,7 +19,7 @@ vi.mock("@/lib/auth/session", () => ({
 const RAIZ = join(process.cwd(), "src/app/api");
 
 /** Con otra puerta (llave, firma, OAuth, Super Admin, invitación pública), con su propia prueba, o de desarrollo. */
-const OTRA_PUERTA = ["admin/", "auth/", "bot/", "brains/", "dev/", "invitations/", "oauth/", "settings/", "v1/", "webhooks/"];
+const OTRA_PUERTA = ["admin/", "auth/", "bot/", "brains/", "dev/", "invitations/", "oauth/", "public/", "settings/", "v1/", "webhooks/"];
 
 const SOLO_CONFIGURA = [
   "agent/profile PUT",
@@ -53,6 +53,7 @@ const SOLO_CONFIGURA = [
   "pipeline/stages POST",
   "pipeline/stages/[id] DELETE",
   "pipeline/stages/[id] PATCH",
+  "quotes/settings PATCH",
   "seed/demo POST",
   "templates POST",
 ];
@@ -89,6 +90,12 @@ const TODO_EL_EQUIPO = [
   "followups POST",
   "followups/[id]/cancel POST",
   "pipeline/leads/[id] PATCH",
+  "quotes POST",
+  "quotes/[id] DELETE",
+  "quotes/[id] PATCH",
+  "quotes/[id]/duplicate POST",
+  "quotes/[id]/send POST",
+  "quotes/[id]/status POST",
   // Solo trae de Meta el estado de revisión.
   "templates/sync POST",
 ];

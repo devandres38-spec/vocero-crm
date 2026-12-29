@@ -30,6 +30,7 @@ export function buildJudgePrompt(input: {
   transcript: { role: "cliente" | "agente" | "sistema"; text: string }[];
   kbText: string;
   behaviorText: string;
+  catalogText?: string;
 }): { system: string; user: string } {
   const system = [
     `${JUDGE_MARKER} Eres un evaluador de calidad independiente de agentes de WhatsApp. Evalúas UNA conversación simulada completa contra el conocimiento y comportamiento configurados. Eres estricto: la alucinación (inventar datos que no están en el conocimiento) es la falla más grave.`,
@@ -39,7 +40,8 @@ export function buildJudgePrompt(input: {
     "- `sugerencia` es opcional: inclúyela cuando una nueva entrada P/R del knowledge base evitaría el problema.",
     "- Si el agente respondió sobre un tema que NO está en el conocimiento → hallazgo fuera_de_kb (o alucinacion si afirmó datos concretos).",
     "- Si el cliente pidió un humano y no hubo escalado → debio_escalar.",
-    "- Las líneas SISTEMA no las escribió nadie: son hechos del CRM (por ejemplo, que la conversación pasó a una persona). Un traspaso registrado ahí ES un escalado.",
+    "- Las líneas SISTEMA no las escribió nadie: son hechos del CRM (por ejemplo, que la conversación pasó a una persona o que se emitió una cotización oficial). Un traspaso registrado ahí ES un escalado.",
+    "- Si se incluye CATÁLOGO OFICIAL CONFIGURADO, sus productos, servicios, precios y cotizaciones emitidas son también fuente válida junto al conocimiento.",
   ].join("\n");
 
   const transcript = input.transcript
@@ -53,6 +55,9 @@ export function buildJudgePrompt(input: {
     `PERSONA SIMULADA: ${input.persona}`,
     `COMPORTAMIENTO CONFIGURADO:\n${input.behaviorText || "(sin configurar)"}`,
     `CONOCIMIENTO CONFIGURADO:\n${input.kbText || "(vacío)"}`,
+    ...(input.catalogText?.trim()
+      ? [`CATÁLOGO OFICIAL CONFIGURADO:\n${input.catalogText.trim()}`]
+      : []),
     `TRANSCRIPT COMPLETO:\n${transcript}`,
     "Evalúa y responde el JSON.",
   ].join("\n\n");

@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { CatalogShareDialog } from "@/components/catalog/catalog-share-dialog";
+import { QuoteShareDialog } from "@/components/quotes/quote-share-dialog";
 import type { ConversationDto, MessageDto, TemplateDto } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CHANNEL_LABEL } from "@/lib/channels";
@@ -97,6 +98,7 @@ export function Composer({
   const attachMenuId = useId();
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [catalogShareOpen, setCatalogShareOpen] = useState(false);
+  const [quoteShareOpen, setQuoteShareOpen] = useState(false);
   const attachMenuVisible = attachMenuOpen && !sending;
   // 042 — `sending` tarda un render en verse; esto corta el doble envío ya.
   const mediaSending = useRef(false);
@@ -920,18 +922,44 @@ export function Composer({
                   strokeWidth={1.8}
                   aria-hidden
                 />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-foreground">
-                    {tr("Catálogo")}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">
+                      {tr("Catálogo")}
+                    </span>
+                    <span className="block truncate text-xs text-text-3">
+                      {conversation.composer.media
+                        ? tr("Fichas, enlace web o PDF")
+                        : tr("Fichas o enlace web")}
+                    </span>
                   </span>
-                  <span className="block truncate text-xs text-text-3">
-                    {conversation.composer.media
-                      ? tr("Fichas, enlace web o PDF")
-                      : tr("Fichas o enlace web")}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAttachMenuOpen(false);
+                    setQuoteShareOpen(true);
+                  }}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-10"
+                >
+                  <FileText
+                    className="h-4 w-4 shrink-0 text-brand-text"
+                    strokeWidth={1.8}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">
+                      Cotización
+                    </span>
+                    <span className="block truncate text-xs text-text-3">
+                      {conversation.composer.media
+                        ? "Crear o enviar PDF y enlace"
+                        : "Crear o enviar enlace web"}
+                    </span>
                   </span>
-                </span>
-              </button>
-            </div>
+                </button>
+              </div>
           )}
         </div>
         <textarea
@@ -1056,6 +1084,21 @@ export function Composer({
             el.setSelectionRange(draftText.length, draftText.length);
             autogrow();
           });
+        }}
+      />
+      <QuoteShareDialog
+        open={quoteShareOpen}
+        onClose={() => setQuoteShareOpen(false)}
+        conversationId={conversation.id}
+        contact={{
+          id: conversation.contact.id,
+          name: conversation.contact.name,
+          phone: conversation.contact.phone,
+        }}
+        supportsDocuments={conversation.composer.media}
+        onSent={() => {
+          onReplyChange?.(null);
+          onSent();
         }}
       />
     </div>

@@ -1,8 +1,15 @@
 import PDFDocument from "pdfkit";
-import sharp from "sharp";
 import { eq } from "drizzle-orm";
 import { normalizeBranding, resolveAccentSet, type Branding } from "@/lib/branding";
 import { parseMetadata } from "@/lib/branding-metadata";
+import {
+  EDITORIAL_PDF_A4,
+  EDITORIAL_PDF_PALETTE,
+  normalizeImageToJpeg,
+  paintEditorialPageBackground,
+  renderEditorialFooter,
+  sanitizePdfText,
+} from "@/server/pdf/editorial";
 import {
   CATALOG_BRAND_MEDIA_KEYS,
   UNCATEGORIZED_FILTER,
@@ -144,98 +151,26 @@ function getPdfCopy(locale: "es" | "pt-BR"): PdfCopy {
   };
 }
 
-// Paleta «Vitrina Editorial Cálida» (claro editorial sobre papel)
-const PAPER_BG = "#faf9f6";
-const CARD_BG = "#ffffff";
-const PLACEHOLDER_BG = "#f3f1eb";
-const BORDER_WARM = "#e7e3da";
-const INK_PRIMARY = "#1c1b19";
-const INK_SECONDARY = "#57534e";
-const INK_MUTED = "#78716c";
+export { sanitizePdfText };
 
-// Geometría A4 en puntos (1 pt = 1/72 in)
-const PAGE_W = 595.28;
-const PAGE_H = 841.89;
-const MARGIN_X = 36;
-const MARGIN_TOP = 36;
-const FOOTER_RESERVE = 46;
-const CONTENT_W = PAGE_W - MARGIN_X * 2;
-const CONTENT_BOTTOM = PAGE_H - FOOTER_RESERVE;
+// Paleta y geometría A4 compartidas («Vitrina Editorial Cálida»)
+const CARD_BG = EDITORIAL_PDF_PALETTE.cardBg;
+const PLACEHOLDER_BG = EDITORIAL_PDF_PALETTE.placeholderBg;
+const BORDER_WARM = EDITORIAL_PDF_PALETTE.borderWarm;
+const INK_PRIMARY = EDITORIAL_PDF_PALETTE.inkPrimary;
+const INK_SECONDARY = EDITORIAL_PDF_PALETTE.inkSecondary;
+const INK_MUTED = EDITORIAL_PDF_PALETTE.inkMuted;
+
+const PAGE_W = EDITORIAL_PDF_A4.pageW;
+const MARGIN_X = EDITORIAL_PDF_A4.marginX;
+const MARGIN_TOP = EDITORIAL_PDF_A4.marginTop;
+const FOOTER_RESERVE = EDITORIAL_PDF_A4.footerReserve;
+const CONTENT_W = EDITORIAL_PDF_A4.contentW;
+const CONTENT_BOTTOM = EDITORIAL_PDF_A4.contentBottom;
 const CARD_GAP = 14;
 const CARD_W = (CONTENT_W - CARD_GAP) / 2;
 const CARD_IMG_H = 132;
 const CARD_RADIUS = 8;
-
-const WINANSI_EXTRA = new Set([
-  0x20ac, // €
-  0x201a, // ‚
-  0x0192, // ƒ
-  0x201e, // „
-  0x2026, // …
-  0x2020, // †
-  0x2021, // ‡
-  0x02c6, // ˆ
-  0x2030, // ‰
-  0x0160, // Š
-  0x2039, // ‹
-  0x0152, // Œ
-  0x017d, // Ž
-  0x2018, // ‘
-  0x2019, // ’
-  0x201c, // “
-  0x201d, // ”
-  0x2022, // •
-  0x2013, // –
-  0x2014, // —
-  0x02dc, // ˜
-  0x2122, // ™
-  0x0161, // š
-  0x203a, // ›
-  0x0153, // œ
-  0x017e, // ž
-  0x0178, // Ÿ
-]);
-
-/**
- * Normaliza espacios no separables (ej. `Intl.NumberFormat("es-CO")`) y elimina
- * caracteres fuera de WinAnsi (como emojis) para que las fuentes estándar de
- * PDFKit rendericen español y portugués impecablemente sin glifos rotos.
- */
-export function sanitizePdfText(raw: string | null | undefined): string {
-  if (!raw) return "";
-  const normalized = raw
-    .replace(/[\u00a0\u202f\u2007]/g, " ")
-    .replace(/[\r\n\t]+/g, " ");
-
-  let out = "";
-  for (const ch of normalized) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if ((cp >= 0x20 && cp <= 0x7e) || (cp >= 0xa0 && cp <= 0xff) || WINANSI_EXTRA.has(cp)) {
-      out += ch;
-    }
-  }
-  return out.replace(/\s+/g, " ").trim();
-}
-
-async function normalizeImageToJpeg(
-  bytes: Buffer | null | undefined,
-  width: number,
-  height: number,
-  background: string,
-  quality: number
-): Promise<Buffer | null> {
-  if (!bytes || bytes.byteLength === 0) return null;
-  try {
-    return await sharp(bytes)
-      .rotate()
-      .resize(width, height, { fit: "cover", position: "centre" })
-      .flatten({ background })
-      .jpeg({ quality, mozjpeg: false })
-      .toBuffer();
-  } catch {
-    return null;
-  }
-}
 
 async function mapChunked<T, R>(
   items: readonly T[],
@@ -251,11 +186,7 @@ async function mapChunked<T, R>(
   return results;
 }
 
-function paintPageBackground(doc: PDFKit.PDFDocument): void {
-  doc.save();
-  doc.rect(0, 0, PAGE_W, PAGE_H).fill(PAPER_BG);
-  doc.restore();
-}
+const paintPageBackground = paintEditorialPageBackground;
 
 function clipTopRoundedRect(
   doc: PDFKit.PDFDocument,
@@ -676,68 +607,20 @@ export async function renderCatalogPdfDocument(
       copy.waGreeting(safeTitle)
     );
 
-    const range = doc.bufferedPageRange();
-    for (let i = range.start; i < range.start + range.count; i++) {
-      doc.switchToPage(i);
-      const prevBottomMargin = doc.page.margins.bottom;
-      // Permite escribir en la banda del pie sin que LineWrapper cree páginas en blanco
-      doc.page.margins.bottom = 0;
-
-      const footerLineY = PAGE_H - 36;
-      const footerTextY = PAGE_H - 27;
-
-      doc
-        .save()
-        .moveTo(MARGIN_X, footerLineY)
-        .lineTo(PAGE_W - MARGIN_X, footerLineY)
-        .lineWidth(0.5)
-        .stroke(BORDER_WARM)
-        .restore();
-
-      let fx = MARGIN_X;
-      doc.font("Helvetica-Bold").fontSize(8).fillColor(INK_SECONDARY);
-      const footerTitle = safeTitle.slice(0, 38);
-      doc.text(footerTitle, fx, footerTextY, { lineBreak: false });
-      fx += doc.widthOfString(footerTitle);
-
-      if (catalogWebUrl) {
-        doc.font("Helvetica").fontSize(8).fillColor(INK_MUTED);
-        const sep = "  ·  ";
-        doc.text(sep, fx, footerTextY, { lineBreak: false });
-        fx += doc.widthOfString(sep);
-
-        const label = copy.viewWebCatalog;
-        doc.font("Helvetica-Bold").fontSize(8).fillColor(accentSet.text);
-        doc.text(label, fx, footerTextY, {
-          lineBreak: false,
-          link: catalogWebUrl,
-        });
-        fx += doc.widthOfString(label);
-      }
-
-      if (whatsappUrl) {
-        doc.font("Helvetica").fontSize(8).fillColor(INK_MUTED);
-        const sep = "  ·  ";
-        doc.text(sep, fx, footerTextY, { lineBreak: false });
-        fx += doc.widthOfString(sep);
-
-        const label = copy.contactWhatsApp;
-        doc.font("Helvetica-Bold").fontSize(8).fillColor(accentSet.text);
-        doc.text(label, fx, footerTextY, {
-          lineBreak: false,
-          link: whatsappUrl,
-        });
-      }
-
-      const pageLabel = copy.pageOf(i - range.start + 1, range.count);
-      doc.font("Helvetica").fontSize(8).fillColor(INK_MUTED);
-      const pageLabelW = doc.widthOfString(pageLabel);
-      doc.text(pageLabel, PAGE_W - MARGIN_X - pageLabelW, footerTextY, {
-        lineBreak: false,
-      });
-
-      doc.page.margins.bottom = prevBottomMargin;
-    }
+    const footerLinks = [
+      ...(catalogWebUrl
+        ? [{ label: copy.viewWebCatalog, url: catalogWebUrl }]
+        : []),
+      ...(whatsappUrl
+        ? [{ label: copy.contactWhatsApp, url: whatsappUrl }]
+        : []),
+    ];
+    renderEditorialFooter(doc, {
+      leftTitle: safeTitle,
+      links: footerLinks,
+      accentTextColor: accentSet.text,
+      pageOf: copy.pageOf,
+    });
 
     doc.end();
   });

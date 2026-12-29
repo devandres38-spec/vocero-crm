@@ -14,6 +14,7 @@ import { siguientesDelLead } from "@/server/bot/stage";
 import { requireBrainAuth } from "@/server/brains/auth";
 import { getBranding } from "@/server/branding";
 import { getCatalogSummaryForBrain } from "@/server/catalog/store";
+import { getQuotesSummaryForBrain } from "@/server/quotes/brain-quotes";
 import { windowMsFor } from "@/server/channels/capabilities";
 import { isWindowOpen, windowRemainingMs } from "@/server/inbox/window";
 
@@ -71,6 +72,7 @@ export async function GET(req: Request) {
     branding,
     timezone,
     catalog,
+    quotes,
   ] = await Promise.all([
     db
       .select({ lead: schema.lead, stage: schema.pipelineStage })
@@ -102,6 +104,7 @@ export async function GET(req: Request) {
     getBranding(organizationId),
     businessTimezone(organizationId),
     getCatalogSummaryForBrain(organizationId, auth.slug, conversation.channel),
+    getQuotesSummaryForBrain(organizationId, conversation.id),
   ]);
 
   const nextStages = leadRows[0]
@@ -180,5 +183,6 @@ export async function GET(req: Request) {
     },
     ...(booking ? { booking } : {}),
     ...(catalog ? { catalog } : {}),
+    ...(quotes ? { quotes } : {}),
   });
 }

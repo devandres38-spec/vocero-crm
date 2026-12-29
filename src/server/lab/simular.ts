@@ -1,9 +1,9 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { leerConfigDespacho } from "@/server/brains/config";
-import { olvidar, turnoPorDespacho } from "./runner";
+import { formatLabMessageText, olvidar, turnoPorDespacho } from "./runner";
 
 /**
  * 069 — Probar el agente sin WhatsApp (`POST /api/v1/agent/simulate` y la
@@ -32,7 +32,15 @@ export type LineaHistorial = { role: "customer" | "agent"; text: string };
 export type Accion =
   | { type: "handoff"; reason: string | null }
   | { type: "stage"; from: string | null; to: string }
-  | { type: "booking"; scheduledAt: string; durationMinutes: number; status: string };
+  | { type: "booking"; scheduledAt: string; durationMinutes: number; status: string }
+  | {
+      type: "quote";
+      id: string;
+      number: string;
+      status: string;
+      totalCents: number;
+      currency: string;
+    };
 
 export type TurnoSimulado = {
   customer: string;
@@ -149,6 +157,9 @@ export async function simular(input: {
     return { ok: true, turns: turnos };
   } finally {
     await olvidar(organizationId, convId, contactId);
+    await limpiarCotizacionesDePrueba(organizationId, convId).catch((err) =>
+      console.error("[simular] no se pudieron borrar cotizaciones de prueba:", err)
+    );
     await db
       .delete(schema.contact)
       .where(scoped(schema.contact.organizationId, organizationId, eq(schema.contact.id, contactId)))
@@ -156,8 +167,26 @@ export async function simular(input: {
   }
 }
 
-/** Lo que el agente hizo desde `desde`: sus mensajes, el traspaso, la etapa y la cita. */
-async function loQuePaso(
+/** Elimina cotizaciones `isTest = true` de una conversación simulada para evitar huérfanas. */
+export async function limpiarCotizacionesDePrueba(
+  organizationId: string,
+  conversationId: string
+): Promise<void> {
+  const db = getDb();
+  await db
+    .delete(schema.quote)
+    .where(
+      scoped(
+        schema.quote.organizationId,
+        organizationId,
+        eq(schema.quote.conversationId, conversationId),
+        eq(schema.quote.isTest, true)
+      )
+    );
+}
+
+/** Lo que el agente hizo desde `desde`: sus mensajes/adjuntos, el traspaso, la etapa, la cita y las cotizaciones. */
+export async function loQuePaso(
   organizationId: string,
   conversationId: string,
   contactId: string,
@@ -165,8 +194,14 @@ async function loQuePaso(
 ): Promise<{ replies: string[]; actions: Accion[] }> {
   const db = getDb();
   const salientes = await db
-    .select({ text: schema.message.text, type: schema.message.type })
+    .select({
+      text: schema.message.text,
+      type: schema.message.type,
+      fileName: schema.mediaAsset.fileName,
+      caption: schema.mediaAsset.caption,
+    })
     .from(schema.message)
+    .leftJoin(schema.mediaAsset, eq(schema.message.mediaAssetId, schema.mediaAsset.id))
     .where(
       scoped(
         schema.message.organizationId,
@@ -177,7 +212,8 @@ async function loQuePaso(
       )
     )
     .orderBy(asc(schema.message.createdAt));
-  const replies = salientes.map((m) => m.text ?? `[${m.type}]`);
+  const replies = salientes
+    .map((m) => formatLabMessageText(m) ?? `[${m.type}]`);
 
   const actions: Accion[] = [];
   const [conv] = await db
@@ -223,5 +259,35 @@ async function loQuePaso(
       status: c.status,
     });
   }
+
+  const cotizaciones = await db
+    .select({
+      id: schema.quote.id,
+      number: schema.quote.number,
+      status: schema.quote.status,
+      totalCents: schema.quote.totalCents,
+      currency: schema.quote.currency,
+    })
+    .from(schema.quote)
+    .where(
+      scoped(
+        schema.quote.organizationId,
+        organizationId,
+        eq(schema.quote.conversationId, conversationId),
+        or(gt(schema.quote.createdAt, desde), gt(schema.quote.updatedAt, desde))
+      )
+    )
+    .orderBy(asc(schema.quote.createdAt));
+  for (const q of cotizaciones) {
+    actions.push({
+      type: "quote",
+      id: q.id,
+      number: q.number,
+      status: q.status,
+      totalCents: q.totalCents,
+      currency: q.currency,
+    });
+  }
+
   return { replies, actions };
 }

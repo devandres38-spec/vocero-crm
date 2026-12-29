@@ -3,6 +3,7 @@ import { systemText } from "@/lib/i18n";
 
 import { useI18n } from "@/components/i18n-provider";
 import { SeguimientosContacto } from "@/components/inbox/seguimiento-aviso";
+import { ContactQuotesSection } from "@/components/quotes/contact-quotes-section";
 
 import { HANDOFF_LABELS } from "@/lib/eventos-hilo";
 import { useCallback, useState } from "react";
@@ -435,6 +436,12 @@ export function ContactPanel({
 
         <SeguimientosContacto
           key={conversation.id}
+          contactId={conversation.contact.id}
+          conversationId={conversation.id}
+        />
+
+        <ContactQuotesSection
+          key={`quotes-${conversation.id}`}
           contactId={conversation.contact.id}
           conversationId={conversation.id}
         />

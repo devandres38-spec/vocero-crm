@@ -60,6 +60,12 @@ export type EventHandlers = {
   }) => void;
   /** 015 — Algo cambió en la agenda (también cuando agenda la IA). */
   onBookingUpdated?: (data: { bookingId: string }) => void;
+  /** Cotizaciones — algo cambió en una cotización del tenant. */
+  onQuoteUpdated?: (data: {
+    quoteId: string;
+    contactId: string | null;
+    conversationId: string | null;
+  }) => void;
   /** Se llama tras RECONECTAR (no en la conexión inicial): catch-up con refetch. */
   onReconnect?: () => void;
 };
@@ -127,6 +133,9 @@ export function useEvents(handlers: EventHandlers): void {
       listen(es, "lab.run", (d) => actuales().onLabRun?.(d as never));
       listen(es, "booking.updated", (d) =>
         actuales().onBookingUpdated?.(d as never)
+      );
+      listen(es, "quote.updated", (d) =>
+        actuales().onQuoteUpdated?.(d as never)
       );
 
       es.onerror = () => {

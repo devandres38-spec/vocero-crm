@@ -14,6 +14,7 @@ import {
 import { despachoDe, despachoSuperado } from "@/server/dispatch/outbox";
 import { IaPausadaEnEnvio, SendError, sendText } from "@/server/inbox/send";
 import { guardarRespuestaDePrueba } from "@/server/lab/sandbox";
+import { markIssuedQuotesDeliveredInText } from "@/server/quotes/brain-quotes";
 
 export const dynamic = "force-dynamic";
 
@@ -117,6 +118,11 @@ export async function POST(req: Request) {
       body.data.dispatchId,
       guardada.messageId
     );
+    await markIssuedQuotesDeliveredInText(
+      organizationId,
+      body.data.conversationId,
+      body.data.text
+    );
     return Response.json(
       { messageId: guardada.messageId, status: "sent" },
       { status: 201 }
@@ -134,6 +140,11 @@ export async function POST(req: Request) {
       organizationId,
       body.data.dispatchId,
       result.messageId
+    );
+    await markIssuedQuotesDeliveredInText(
+      organizationId,
+      body.data.conversationId,
+      body.data.text
     );
     return Response.json({ messageId: result.messageId }, { status: 201 });
   } catch (err) {
