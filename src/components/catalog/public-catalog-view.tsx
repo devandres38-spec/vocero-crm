@@ -20,6 +20,7 @@ import {
   buildWhatsAppCatalogLink,
   type CatalogKind,
 } from "@/lib/catalog";
+import { resolveCatalogCategorySelection } from "@/lib/catalog-share";
 import type {
   PublicCatalogCategory,
   PublicCatalogItem,
@@ -36,6 +37,7 @@ type PublicCatalogViewProps = {
   hasBanner?: boolean;
   initialQuery?: string;
   initialCategory?: string;
+  initialCategories?: string[];
 };
 
 type PublicSection = {
@@ -43,24 +45,6 @@ type PublicSection = {
   label: string;
   items: PublicCatalogItem[];
 };
-
-function resolveInitialCategory(
-  raw: string | undefined,
-  categories: PublicCatalogCategory[],
-  hasUncategorized: boolean
-): string {
-  const trimmed = raw?.trim();
-  if (!trimmed) return "";
-  if (trimmed === UNCATEGORIZED_FILTER && hasUncategorized) {
-    return UNCATEGORIZED_FILTER;
-  }
-  const byId = categories.find((c) => c.id === trimmed);
-  if (byId) return byId.id;
-  const byName = categories.find(
-    (c) => c.name.toLowerCase() === trimmed.toLowerCase()
-  );
-  return byName?.id ?? "";
-}
 
 export function PublicCatalogView({
   slug,
@@ -72,11 +56,18 @@ export function PublicCatalogView({
   hasBanner = false,
   initialQuery = "",
   initialCategory,
+  initialCategories,
 }: PublicCatalogViewProps) {
   const [query, setQuery] = useState(initialQuery);
-  const [selectedCategory, setSelectedCategory] = useState(() =>
-    resolveInitialCategory(initialCategory, categories, hasUncategorized)
-  );
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(() => {
+    const raw =
+      initialCategories && initialCategories.length > 0
+        ? initialCategories
+        : initialCategory
+          ? [initialCategory]
+          : [];
+    return resolveCatalogCategorySelection(raw, categories, hasUncategorized);
+  });
   const [selectedKind, setSelectedKind] = useState<"" | CatalogKind>("");
 
   const filtersDialogRef = useRef<HTMLDialogElement>(null);
@@ -104,14 +95,18 @@ export function PublicCatalogView({
     return false;
   }, [items]);
 
+  const selectedCategorySet = useMemo(
+    () => new Set(selectedCategories),
+    [selectedCategories]
+  );
+
   const filteredItems = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return items.filter((item) => {
       if (selectedKind && item.kind !== selectedKind) return false;
-      if (selectedCategory === UNCATEGORIZED_FILTER) {
-        if (item.categoryId !== null) return false;
-      } else if (selectedCategory && item.categoryId !== selectedCategory) {
-        return false;
+      if (selectedCategorySet.size > 0) {
+        const key = item.categoryId ?? UNCATEGORIZED_FILTER;
+        if (!selectedCategorySet.has(key)) return false;
       }
       if (needle) {
         const hay =
@@ -120,7 +115,7 @@ export function PublicCatalogView({
       }
       return true;
     });
-  }, [items, query, selectedCategory, selectedKind]);
+  }, [items, query, selectedCategorySet, selectedKind]);
 
   // Agrupación en el orden de categorías configurado; omite categorías vacías y deja Sin categoría al final
   const sections = useMemo<PublicSection[]>(() => {
@@ -153,30 +148,50 @@ export function PublicCatalogView({
     return result;
   }, [filteredItems, categories]);
 
-  function syncUrl(nextQuery: string, nextCategory: string) {
+  function syncUrl(nextQuery: string, nextCategories: string[]) {
     if (typeof window === "undefined") return;
-    const params = new URLSearchParams();
-    if (nextQuery.trim()) params.set("q", nextQuery.trim());
-    if (nextCategory) params.set("categoria", nextCategory);
-    const qs = params.toString();
-    const nextUrl = qs
-      ? `${window.location.pathname}?${qs}`
-      : window.location.pathname;
+    const parts: string[] = [];
+    if (nextQuery.trim()) {
+      parts.push(`q=${encodeURIComponent(nextQuery.trim())}`);
+    }
+    if (nextCategories.length > 0) {
+      parts.push(
+        `categorias=${nextCategories.map((id) => encodeURIComponent(id)).join(",")}`
+      );
+    }
+    const nextUrl =
+      parts.length > 0
+        ? `${window.location.pathname}?${parts.join("&")}`
+        : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
+  }
+
+  function toggleCategory(catKey: string) {
+    const exists = selectedCategories.includes(catKey);
+    const next = exists
+      ? selectedCategories.filter((id) => id !== catKey)
+      : [...selectedCategories, catKey];
+    setSelectedCategories(next);
+    syncUrl(query, next);
+  }
+
+  function clearCategories() {
+    setSelectedCategories([]);
+    syncUrl(query, []);
   }
 
   function clearFilters() {
     setQuery("");
-    setSelectedCategory("");
+    setSelectedCategories([]);
     setSelectedKind("");
-    syncUrl("", "");
+    syncUrl("", []);
   }
 
   const showCategoryChips = categories.length > 0;
   const showUncategorizedChip = showCategoryChips && hasUncategorized;
   const hasFilterControls = showCategoryChips || hasBothKinds;
   const activeFilterCount =
-    (selectedCategory ? 1 : 0) + (selectedKind ? 1 : 0);
+    selectedCategories.length + (selectedKind ? 1 : 0);
 
   if (items.length === 0) {
     const fallbackWa = buildWhatsAppCatalogLink(
@@ -232,7 +247,7 @@ export function PublicCatalogView({
                 onChange={(e) => {
                   const v = e.target.value;
                   setQuery(v);
-                  syncUrl(v, selectedCategory);
+                  syncUrl(v, selectedCategories);
                 }}
                 placeholder="Buscar en el catálogo…"
                 className="min-h-11 w-full rounded-lg border border-border-strong bg-card py-2 pl-9 pr-3 text-base text-foreground placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -272,7 +287,7 @@ export function PublicCatalogView({
                   onChange={(e) => {
                     const v = e.target.value;
                     setQuery(v);
-                    syncUrl(v, selectedCategory);
+                    syncUrl(v, selectedCategories);
                   }}
                   placeholder="Buscar productos o servicios…"
                   className="min-h-10 w-full rounded-lg border border-border-strong bg-card py-2 pl-10 pr-4 text-sm text-foreground placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -322,14 +337,11 @@ export function PublicCatalogView({
               >
                 <button
                   type="button"
-                  aria-pressed={selectedCategory === ""}
-                  onClick={() => {
-                    setSelectedCategory("");
-                    syncUrl(query, "");
-                  }}
+                  aria-pressed={selectedCategories.length === 0}
+                  onClick={clearCategories}
                   className={cn(
                     "min-h-9 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    selectedCategory === ""
+                    selectedCategories.length === 0
                       ? "border-transparent bg-brand text-brand-fg"
                       : "border-border-strong bg-card text-text-2 hover:border-foreground hover:text-foreground"
                   )}
@@ -338,16 +350,13 @@ export function PublicCatalogView({
                 </button>
 
                 {categories.map((cat) => {
-                  const active = selectedCategory === cat.id;
+                  const active = selectedCategorySet.has(cat.id);
                   return (
                     <button
                       key={cat.id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => {
-                        setSelectedCategory(cat.id);
-                        syncUrl(query, cat.id);
-                      }}
+                      onClick={() => toggleCategory(cat.id)}
                       className={cn(
                         "min-h-9 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
@@ -363,14 +372,11 @@ export function PublicCatalogView({
                 {showUncategorizedChip && (
                   <button
                     type="button"
-                    aria-pressed={selectedCategory === UNCATEGORIZED_FILTER}
-                    onClick={() => {
-                      setSelectedCategory(UNCATEGORIZED_FILTER);
-                      syncUrl(query, UNCATEGORIZED_FILTER);
-                    }}
+                    aria-pressed={selectedCategorySet.has(UNCATEGORIZED_FILTER)}
+                    onClick={() => toggleCategory(UNCATEGORIZED_FILTER)}
                     className={cn(
                       "min-h-9 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      selectedCategory === UNCATEGORIZED_FILTER
+                      selectedCategorySet.has(UNCATEGORIZED_FILTER)
                         ? "border-transparent bg-brand text-brand-fg"
                         : "border-border-strong bg-card text-text-2 hover:border-foreground hover:text-foreground"
                     )}
@@ -566,14 +572,11 @@ export function PublicCatalogView({
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      aria-pressed={selectedCategory === ""}
-                      onClick={() => {
-                        setSelectedCategory("");
-                        syncUrl(query, "");
-                      }}
+                      aria-pressed={selectedCategories.length === 0}
+                      onClick={clearCategories}
                       className={cn(
                         "min-h-10 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        selectedCategory === ""
+                        selectedCategories.length === 0
                           ? "border-transparent bg-brand text-brand-fg"
                           : "border-border-strong bg-subtle text-text-2"
                       )}
@@ -582,16 +585,13 @@ export function PublicCatalogView({
                     </button>
 
                     {categories.map((cat) => {
-                      const active = selectedCategory === cat.id;
+                      const active = selectedCategorySet.has(cat.id);
                       return (
                         <button
                           key={cat.id}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => {
-                            setSelectedCategory(cat.id);
-                            syncUrl(query, cat.id);
-                          }}
+                          onClick={() => toggleCategory(cat.id)}
                           className={cn(
                             "min-h-10 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             active
@@ -607,14 +607,13 @@ export function PublicCatalogView({
                     {showUncategorizedChip && (
                       <button
                         type="button"
-                        aria-pressed={selectedCategory === UNCATEGORIZED_FILTER}
-                        onClick={() => {
-                          setSelectedCategory(UNCATEGORIZED_FILTER);
-                          syncUrl(query, UNCATEGORIZED_FILTER);
-                        }}
+                        aria-pressed={selectedCategorySet.has(
+                          UNCATEGORIZED_FILTER
+                        )}
+                        onClick={() => toggleCategory(UNCATEGORIZED_FILTER)}
                         className={cn(
                           "min-h-10 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          selectedCategory === UNCATEGORIZED_FILTER
+                          selectedCategorySet.has(UNCATEGORIZED_FILTER)
                             ? "border-transparent bg-brand text-brand-fg"
                             : "border-border-strong bg-subtle text-text-2"
                         )}

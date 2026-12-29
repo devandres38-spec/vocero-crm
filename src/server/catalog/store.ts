@@ -1241,6 +1241,8 @@ export async function getPublicCatalogBrandAsset(
 export async function getOrganizationCatalogMeta(organizationId: string): Promise<{
   slug: string;
   publicUrl: string;
+  title: string;
+  accent: string;
   currency: string;
   intlLocale: string;
   whatsappConnected: boolean;
@@ -1264,9 +1266,12 @@ export async function getOrganizationCatalogMeta(organizationId: string): Promis
   const slug = org?.slug ?? organizationId;
   const region = getRegionProfile(branding.country, branding.locale);
   const appearance = extractCatalogAppearance(org?.metadata ?? null);
+  const resolved = resolveCatalogAppearance(appearance, branding);
   return {
     slug,
     publicUrl: buildCatalogUrl(getEnv().APP_BASE_URL, slug),
+    title: resolved.title,
+    accent: resolved.accent,
     currency: branding.currency,
     intlLocale: region.intlLocale,
     whatsappConnected: Boolean(phone),

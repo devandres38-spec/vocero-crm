@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileDown,
   FolderCog,
   ImagePlus,
   MoreHorizontal,
@@ -23,6 +24,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -31,6 +33,7 @@ import {
   type CategoryDto,
 } from "@/components/catalog/categories-dialog";
 import { CatalogAppearancePanel } from "@/components/catalog/catalog-appearance-panel";
+import { CatalogShareDialog } from "@/components/catalog/catalog-share-dialog";
 import {
   DIALOG_LIGHT_DISMISS_ATTRS,
   isDialogBackdropClick,
@@ -51,6 +54,8 @@ import { cn } from "@/lib/utils";
 type CatalogMetaDto = {
   slug: string;
   publicUrl: string;
+  title: string;
+  accent: string;
   currency: string;
   intlLocale: string;
   whatsappConnected: boolean;
@@ -90,6 +95,7 @@ export function CatalogClient({
   initialMeta,
   initialAppearance,
 }: CatalogClientProps) {
+  const { t: tr } = useI18n();
   const [activeTab, setActiveTab] = useState<"items" | "appearance">("items");
   const [items, setItems] = useState<CatalogItemRecord[]>(initialItems);
   const [categories, setCategories] =
@@ -110,6 +116,7 @@ export function CatalogClient({
   const [copiedLink, setCopiedLink] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [reorderingItemId, setReorderingItemId] = useState<string | null>(null);
 
   // Menú compacto de acciones secundarias en móvil
@@ -714,6 +721,21 @@ export function CatalogClient({
                         role="menuitem"
                         onClick={() => {
                           setMobileMenuOpen(false);
+                          setShareOpen(true);
+                        }}
+                        className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <FileDown
+                          className="h-4 w-4 shrink-0 text-text-2"
+                          aria-hidden
+                        />
+                        {tr("catalog.shareOrPdf")}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
                           void handleCopyPublicUrl();
                         }}
                         className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -759,6 +781,16 @@ export function CatalogClient({
 
             {/* Barra expandida en tablet/escritorio (>= sm) */}
             <div className="hidden shrink-0 flex-wrap items-center gap-2 sm:flex">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-9"
+                onClick={() => setShareOpen(true)}
+              >
+                <FileDown className="h-4 w-4" aria-hidden />
+                {tr("catalog.shareOrPdf")}
+              </Button>
+
               <Button
                 type="button"
                 variant="outline"
@@ -868,6 +900,8 @@ export function CatalogClient({
               setAppearance(next);
               setMeta((prev) => ({
                 ...prev,
+                title: next.resolved.title,
+                accent: next.resolved.accent,
                 published: next.appearance.published,
               }));
             }}
@@ -1881,6 +1915,14 @@ export function CatalogClient({
           </form>
         )}
       </dialog>
+
+      <CatalogShareDialog
+        open={shareOpen}
+        mode="catalog"
+        onClose={() => setShareOpen(false)}
+        initialData={{ items, categories, meta }}
+        locale={tr.locale}
+      />
 
       <CategoriesDialog
         open={categoriesOpen}

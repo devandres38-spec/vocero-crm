@@ -9,6 +9,7 @@ import { atajoBandeja } from "@/lib/atajos";
 import { hayDialogoAbierto } from "@/components/atajos-globales";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -20,10 +21,12 @@ import {
   FileText,
   Lock,
   Mic,
+  Package,
   Paperclip,
   Send,
   X,
 } from "lucide-react";
+import { CatalogShareDialog } from "@/components/catalog/catalog-share-dialog";
 import type { ConversationDto, MessageDto, TemplateDto } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CHANNEL_LABEL } from "@/lib/channels";
@@ -89,6 +92,12 @@ export function Composer({
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const attachMenuRef = useRef<HTMLDivElement>(null);
+  const attachMenuBtnRef = useRef<HTMLButtonElement>(null);
+  const attachMenuId = useId();
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [catalogShareOpen, setCatalogShareOpen] = useState(false);
+  const attachMenuVisible = attachMenuOpen && !sending;
   // 042 — `sending` tarda un render en verse; esto corta el doble envío ya.
   const mediaSending = useRef(false);
   // 041 — Dónde dejar el cursor cuando el texto con el emoji ya se pintó.
@@ -199,6 +208,31 @@ export function Composer({
       if (filePreview) URL.revokeObjectURL(filePreview);
     };
   }, [filePreview]);
+
+  useEffect(() => {
+    if (!attachMenuVisible) return;
+    function onPointerDown(e: PointerEvent) {
+      if (
+        e.target instanceof Node &&
+        !attachMenuRef.current?.contains(e.target)
+      ) {
+        setAttachMenuOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        setAttachMenuOpen(false);
+        attachMenuBtnRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [attachMenuVisible]);
 
   // 051 — Cada cambio se guarda como borrador (vaciar la caja lo borra; enviar
   // la vacía). El adjunto no: 028 D5.
@@ -321,9 +355,13 @@ export function Composer({
     return Array.from(e.dataTransfer.types).includes("Files");
   }
 
-  /** Con un diálogo modal abierto (reenviar imagen), soltar no adjunta atrás. */
+  /** Con un diálogo modal abierto (reenviar imagen o catálogo), soltar no adjunta atrás. */
   function modalAbierto(e: DragEvent<HTMLDivElement>) {
-    return e.currentTarget.querySelector('[role="dialog"][aria-modal="true"]') !== null;
+    return (
+      e.currentTarget.querySelector(
+        '[role="dialog"][aria-modal="true"], dialog[open]'
+      ) !== null || document.querySelector("dialog[open]") !== null
+    );
   }
 
   /**
@@ -399,28 +437,40 @@ export function Composer({
     }
   }
 
+  async function sendMediaAttachment(
+    mediaFile: File,
+    caption: string
+  ): Promise<string | null> {
+    if (mediaSending.current) return "Ya se está enviando un adjunto.";
+    mediaSending.current = true;
+    dragDepth.current = 0;
+    setDragging(false);
+    setSending(true);
+    const form = new FormData();
+    form.set("file", mediaFile);
+    const cleanCaption = caption.trim();
+    if (cleanCaption) form.set("caption", cleanCaption);
+    if (replyTo) form.set("replyToMessageId", replyTo.id);
+    const err = await apiSend(
+      `/api/conversations/${conversation.id}/messages/media`,
+      { method: "POST", body: form }
+    );
+    setSending(false);
+    mediaSending.current = false;
+    if (err) return err;
+    onReplyChange?.(null);
+    onSent();
+    return null;
+  }
+
   async function submit() {
     setError(null);
+    setAttachMenuOpen(false);
 
     if (file) {
       // El adjunto sí espera: sube el archivo y no tiene sentido encolar otro
       // mientras tanto.
-      if (mediaSending.current) return;
-      mediaSending.current = true;
-      dragDepth.current = 0;
-      setDragging(false);
-      setSending(true);
-      const form = new FormData();
-      form.set("file", file);
-      const caption = text.trim();
-      if (caption) form.set("caption", caption);
-      if (replyTo) form.set("replyToMessageId", replyTo.id);
-      const err = await apiSend(
-        `/api/conversations/${conversation.id}/messages/media`,
-        { method: "POST", body: form }
-      );
-      setSending(false);
-      mediaSending.current = false;
+      const err = await sendMediaAttachment(file, text);
       if (err) {
         setError(err);
         return;
@@ -428,8 +478,6 @@ export function Composer({
       pickFile(null);
       setText("");
       if (taRef.current) taRef.current.style.height = "auto";
-      onReplyChange?.(null);
-      onSent();
       return;
     }
 
@@ -771,20 +819,121 @@ export function Composer({
           />
         )}
         <EmojiPicker disabled={sending} onSelect={insertEmoji} />
-        {/* 028: solo lo que el canal puede mandar; en las redes, la caja sola.
-            045: ubicación y contacto ya no se ofrecen (el servidor los sigue
-            sabiendo enviar, para un cerebro conectado). */}
-        {conversation.composer.media && (
+        {/* Menú unificado de adjuntos: «Archivo» en canales con media y «Catálogo» en todos los canales con ventana abierta. */}
+        <div ref={attachMenuRef} className="contents">
           <button
-            onClick={() => fileRef.current?.click()}
+            ref={attachMenuBtnRef}
+            type="button"
+            onClick={() => setAttachMenuOpen((v) => !v)}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+              e.preventDefault();
+              setAttachMenuOpen(true);
+              const focusLast = e.key === "ArrowUp";
+              requestAnimationFrame(() => {
+                const menu = document.getElementById(attachMenuId);
+                const items = menu
+                  ? Array.from(
+                      menu.querySelectorAll<HTMLElement>('[role="menuitem"]')
+                    )
+                  : [];
+                const target = focusLast ? items[items.length - 1] : items[0];
+                target?.focus();
+              });
+            }}
             disabled={sending}
-            aria-label={tr("Adjuntar archivo")}
-            title={tr("Adjuntar imagen, video, audio o documento")}
-            className="shrink-0 rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground"
+            aria-label={tr("Adjuntar o compartir")}
+            title={tr("Adjuntar o compartir")}
+            aria-haspopup="menu"
+            aria-expanded={attachMenuVisible}
+            aria-controls={attachMenuVisible ? attachMenuId : undefined}
+            className={cn(
+              "shrink-0 rounded p-1.5 text-text-3 transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+              attachMenuVisible && "bg-brand-tint text-brand-ink"
+            )}
           >
             <Paperclip className="h-[18px] w-[18px]" strokeWidth={1.7} />
           </button>
-        )}
+
+          {attachMenuVisible && (
+            <div
+              id={attachMenuId}
+              role="menu"
+              aria-label={tr("Opciones para adjuntar")}
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                e.preventDefault();
+                const items = Array.from(
+                  e.currentTarget.querySelectorAll<HTMLElement>(
+                    '[role="menuitem"]'
+                  )
+                );
+                if (items.length === 0) return;
+                const currentIdx = items.indexOf(
+                  document.activeElement as HTMLElement
+                );
+                const nextIdx =
+                  e.key === "ArrowDown"
+                    ? (currentIdx + 1) % items.length
+                    : (currentIdx - 1 + items.length) % items.length;
+                items[nextIdx]?.focus();
+              }}
+              className="absolute bottom-full left-2 z-30 mb-2 w-60 rounded-xl border border-border-strong bg-popover p-1.5 text-popover-foreground shadow-xl"
+            >
+              {conversation.composer.media && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAttachMenuOpen(false);
+                    fileRef.current?.click();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-10"
+                >
+                  <Paperclip
+                    className="h-4 w-4 shrink-0 text-text-2"
+                    strokeWidth={1.8}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">
+                      {tr("Archivo")}
+                    </span>
+                    <span className="block truncate text-xs text-text-3">
+                      {tr("Adjuntar imagen, video, audio o documento")}
+                    </span>
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAttachMenuOpen(false);
+                  setCatalogShareOpen(true);
+                }}
+                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-10"
+              >
+                <Package
+                  className="h-4 w-4 shrink-0 text-brand-text"
+                  strokeWidth={1.8}
+                  aria-hidden
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-foreground">
+                    {tr("Catálogo")}
+                  </span>
+                  <span className="block truncate text-xs text-text-3">
+                    {conversation.composer.media
+                      ? tr("Fichas, enlace web o PDF")
+                      : tr("Fichas o enlace web")}
+                  </span>
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
         <textarea
           ref={taRef}
           placeholder={file ? tr("Pie del adjunto (opcional)…") : tr("Escribe una respuesta…")}
@@ -881,6 +1030,34 @@ export function Composer({
             : tr("Ventana abierta · quedan {v0}", {v0: formatRemaining(conversation.windowRemainingMs)})}
         </p>
       </div>
+
+      <CatalogShareDialog
+        open={catalogShareOpen}
+        mode="inbox"
+        onClose={() => setCatalogShareOpen(false)}
+        channel={conversation.channel}
+        supportsMedia={conversation.composer.media}
+        locale={tr.locale}
+        onSendText={async (msg) => {
+          const cita = replyTo;
+          const err = await onSend(msg, cita);
+          if (!err) onReplyChange?.(null);
+          return err;
+        }}
+        onSendMedia={sendMediaAttachment}
+        onInsertDraft={({ text: draftText, file: draftFile }) => {
+          pickFile(draftFile ?? null);
+          setText(draftText);
+          setError(null);
+          requestAnimationFrame(() => {
+            const el = taRef.current;
+            if (!el) return;
+            el.focus();
+            el.setSelectionRange(draftText.length, draftText.length);
+            autogrow();
+          });
+        }}
+      />
     </div>
   );
 }

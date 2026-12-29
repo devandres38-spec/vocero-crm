@@ -9,6 +9,7 @@ import {
 import { PublicCatalogView } from "@/components/catalog/public-catalog-view";
 import { CatalogThemeToggle } from "@/components/catalog/catalog-theme-toggle";
 import { buildWhatsAppCatalogLink } from "@/lib/catalog";
+import { parseCatalogCategoryParams } from "@/lib/catalog-share";
 import { getPublicCatalogBySlug } from "@/server/catalog/store";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +17,11 @@ export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ q?: string; categoria?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    categoria?: string | string[];
+    categorias?: string | string[];
+  }>;
 };
 
 export async function generateMetadata({
@@ -141,7 +146,10 @@ export default async function PublicCatalogPage({
           items={catalog.items}
           hasBanner={Boolean(catalog.bannerUrl)}
           initialQuery={query.q}
-          initialCategory={query.categoria}
+          initialCategories={parseCatalogCategoryParams({
+            categorias: query.categorias,
+            categoria: query.categoria,
+          })}
         />
       </main>
 
