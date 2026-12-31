@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useCargar } from "@/components/use-cargar";
 import { useI18n } from "@/components/i18n-provider";
+import { getRegionProfile } from "@/lib/region";
 import Link from "next/link";
 import {
   DndContext,
@@ -41,10 +42,12 @@ export type BoardLead = {
 };
 
 export function PipelineClient({ puedeConfigurar }: { puedeConfigurar: boolean }) {
-  const { t: tr } = useI18n();
+  const { t: tr, country } = useI18n();
 
   const [stages, setStages] = useState<StageDto[]>([]);
-  const [currency, setCurrency] = useState("MXN");
+  const [currency, setCurrency] = useState<string>(
+    () => getRegionProfile(country, tr.locale).currency
+  );
   const [leads, setLeads] = useState<BoardLead[]>([]);
   const [activeLead, setActiveLead] = useState<BoardLead | null>(null);
   const [managing, setManaging] = useState(false);

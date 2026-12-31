@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { eq, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { apiError } from "@/lib/api";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
@@ -85,19 +86,52 @@ function validBotKey(provided: string | null): boolean {
 }
 
 /**
- * Organización única de la instancia (self-hosted, un negocio). Cacheada en
- * memoria: la instancia jamás cambia de organización en runtime.
+ * Resuelve la organización para `/api/bot/*`.
+ *
+ * - Si llega `X-Vocero-Organization` (slug o id), resuelve esa organización activa.
+ * - Si no llega cabecera, solo devuelve la organización cuando la instancia tiene
+ *   exactamente UNA organización activa (compatibilidad single-tenant). Con más
+ *   de una organización, exige especificarla o usar `/api/brains/*`.
  */
 let cachedOrgId: string | null = null;
 
-export async function resolveInstanceOrg(): Promise<string | null> {
-  if (cachedOrgId) return cachedOrgId;
+export async function resolveInstanceOrg(req?: Request): Promise<string | null> {
+  const orgRef = req?.headers.get("x-vocero-organization")?.trim();
+  if (orgRef) {
+    const [org] = await getDb()
+      .select({
+        id: schema.organization.id,
+        suspendedAt: schema.organization.suspendedAt,
+      })
+      .from(schema.organization)
+      .where(
+        or(
+          eq(schema.organization.slug, orgRef),
+          eq(schema.organization.id, orgRef)
+        )
+      )
+      .limit(1);
+    return org && !org.suspendedAt ? org.id : null;
+  }
+
   const db = getDb();
   const rows = await db
-    .select({ id: schema.organization.id })
+    .select({
+      id: schema.organization.id,
+      suspendedAt: schema.organization.suspendedAt,
+    })
     .from(schema.organization)
-    .limit(1);
-  cachedOrgId = rows[0]?.id ?? null;
+    .limit(2);
+  if (rows.length !== 1) {
+    cachedOrgId = null;
+    return null;
+  }
+  const unica = rows[0]!;
+  if (unica.suspendedAt) {
+    cachedOrgId = null;
+    return null;
+  }
+  cachedOrgId = unica.id;
   return cachedOrgId;
 }
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -37,7 +37,29 @@ const db = () => getDb();
 /** Tope de redirect_uris por cliente: ninguno legítimo necesita más. */
 export const MAX_REDIRECTS = 10;
 
-export async function registrarCliente(organizationId: string, name: string, redirectUris: string[]) {
+export function clientePermitidoEnOrganizacion(
+  client: { organizationId: string | null },
+  organizationId: string
+): boolean {
+  return client.organizationId === null || client.organizationId === organizationId;
+}
+
+export function resolverClienteDeToken(
+  organizationId: string,
+  clientId: string | null | undefined
+): string | null {
+  if (!clientId) return null;
+  const resolved = esClienteUrl(clientId)
+    ? idLocalDeClienteUrl(organizationId, clientId)
+    : clientId;
+  return resolved.length > 0 && resolved.length <= 64 ? resolved : null;
+}
+
+export async function registrarCliente(
+  organizationId: string | null,
+  name: string,
+  redirectUris: string[]
+) {
   const [row] = await db()
     .insert(schema.oauthClient)
     .values({ id: newId("oauthClient"), organizationId, name, redirectUris })
@@ -46,18 +68,29 @@ export async function registrarCliente(organizationId: string, name: string, red
 }
 
 /**
- * El cliente de este negocio por su `client_id`. Si el `client_id` es una URL
- * (documento de metadatos), se busca su copia local: la crea o la pone al día
- * `clienteDesdeUrl`, que solo llama la pantalla de autorizar. El token y la
- * revocación no descargan nada.
+ * El cliente utilizable en este negocio por su `client_id`:
+ * - Clientes registrados para esta organización (p. ej. CIMD).
+ * - Clientes públicos de plataforma (`organizationId IS NULL`, RFC 7591).
+ * Nunca devuelve clientes pertenecientes a otra organización.
  */
-export async function clienteDe(organizationId: string, clientId: string | null | undefined) {
-  if (esClienteUrl(clientId)) clientId = idLocalDeClienteUrl(organizationId, clientId);
-  if (!clientId || clientId.length > 64) return null;
+export async function clienteDe(
+  organizationId: string,
+  clientId: string | null | undefined
+) {
+  const resolved = resolverClienteDeToken(organizationId, clientId);
+  if (!resolved) return null;
   const [row] = await db()
     .select()
     .from(schema.oauthClient)
-    .where(scoped(schema.oauthClient.organizationId, organizationId, eq(schema.oauthClient.id, clientId)))
+    .where(
+      and(
+        eq(schema.oauthClient.id, resolved),
+        or(
+          eq(schema.oauthClient.organizationId, organizationId),
+          isNull(schema.oauthClient.organizationId)
+        )
+      )
+    )
     .limit(1);
   return row ?? null;
 }
@@ -334,6 +367,81 @@ export async function revocarToken(organizationId: string, valor: string, client
 }
 
 /**
+ * Busca un token (code/refresh/access) por su valor SHA-256 verificando
+ * coherencia de tenant entre token, grant y cliente.
+ */
+export async function tokenPorValor(
+  valor: string,
+  kind: "code" | "refresh" | "access"
+) {
+  if (valor.length < 20 || valor.length > 120) return null;
+  const [row] = await db()
+    .select({
+      token: schema.oauthToken,
+      grant: schema.oauthGrant,
+      client: schema.oauthClient,
+    })
+    .from(schema.oauthToken)
+    .innerJoin(
+      schema.oauthGrant,
+      eq(schema.oauthGrant.id, schema.oauthToken.grantId)
+    )
+    .innerJoin(
+      schema.oauthClient,
+      eq(schema.oauthClient.id, schema.oauthGrant.clientId)
+    )
+    .where(
+      and(
+        eq(schema.oauthToken.hash, hashToken(valor)),
+        eq(schema.oauthToken.kind, kind)
+      )
+    )
+    .limit(1);
+  if (!row) return null;
+  if (row.token.organizationId !== row.grant.organizationId) return null;
+  if (!clientePermitidoEnOrganizacion(row.client, row.token.organizationId)) {
+    return null;
+  }
+  return row;
+}
+
+/**
+ * RFC 7009 multi-tenant: revoca un token resolviendo su organización desde el
+ * propio token (nunca desde el cuerpo de la petición) y verificando `client_id`.
+ */
+export async function revocarTokenPorValor(
+  valor: string,
+  clientId?: string | null
+): Promise<void> {
+  for (const kind of ["refresh", "access"] as const) {
+    const fila = await tokenPorValor(valor, kind);
+    if (!fila) continue;
+    if (clientId) {
+      const resolved = resolverClienteDeToken(
+        fila.token.organizationId,
+        clientId
+      );
+      if (!resolved || fila.grant.clientId !== resolved) return;
+    }
+    if (kind === "refresh") {
+      await revocarGrant(fila.token.organizationId, fila.grant.id);
+    } else {
+      await db()
+        .update(schema.oauthToken)
+        .set({ revokedAt: new Date() })
+        .where(
+          scoped(
+            schema.oauthToken.organizationId,
+            fila.token.organizationId,
+            eq(schema.oauthToken.id, fila.token.id)
+          )
+        );
+    }
+    return;
+  }
+}
+
+/**
  * El token de acceso vivo de un valor, con su app. NO mira la organización:
  * eso lo decide `autenticarLlave`, igual que con las llaves.
  */
@@ -354,7 +462,13 @@ export async function accesoPorValor(valor: string) {
       )
     )
     .limit(1);
-  if (!row || row.token.organizationId !== row.grant.organizationId) return null;
+  if (
+    !row ||
+    row.token.organizationId !== row.grant.organizationId ||
+    !clientePermitidoEnOrganizacion(row.client, row.token.organizationId)
+  ) {
+    return null;
+  }
   return row;
 }
 

@@ -1,0 +1,2 @@
+ALTER TABLE "quote" ADD COLUMN "replaces_quote_id" text;--> statement-breakpoint
+ALTER TABLE "quote" ADD CONSTRAINT "quote_replaces_quote_id_quote_id_fk" FOREIGN KEY ("replaces_quote_id") REFERENCES "public"."quote"("id") ON DELETE set null ON UPDATE no action;

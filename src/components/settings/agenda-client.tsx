@@ -56,6 +56,33 @@ const DAYS: { key: DayKey; label: string }[] = [
 
 const DEFAULT_INTERVAL: Interval = { start: "09:00", end: "18:00" };
 
+const COMMON_TIMEZONES: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "America/Bogota", label: "Colombia — Bogotá (America/Bogota)" },
+  { value: "America/Mexico_City", label: "México — Centro (America/Mexico_City)" },
+  { value: "America/Monterrey", label: "México — Monterrey (America/Monterrey)" },
+  { value: "America/Cancun", label: "México — Cancún (America/Cancun)" },
+  { value: "America/Tijuana", label: "México — Tijuana (America/Tijuana)" },
+  { value: "America/Lima", label: "Perú — Lima (America/Lima)" },
+  { value: "America/Guayaquil", label: "Ecuador — Guayaquil (America/Guayaquil)" },
+  { value: "America/Panama", label: "Panamá (America/Panama)" },
+  { value: "America/Santiago", label: "Chile — Santiago (America/Santiago)" },
+  { value: "America/Argentina/Buenos_Aires", label: "Argentina — Buenos Aires (America/Argentina/Buenos_Aires)" },
+  { value: "America/Sao_Paulo", label: "Brasil — São Paulo (America/Sao_Paulo)" },
+  { value: "America/New_York", label: "EE. UU. — Este (America/New_York)" },
+  { value: "Europe/Madrid", label: "España — Madrid (Europe/Madrid)" },
+  { value: "UTC", label: "UTC" },
+];
+
+const COMMON_TZ_SET = new Set(COMMON_TIMEZONES.map((z) => z.value));
+const OTHER_TIMEZONES: string[] = (() => {
+  try {
+    return Intl.supportedValuesOf("timeZone").filter((z) => !COMMON_TZ_SET.has(z));
+  } catch {
+    return [];
+  }
+})();
+const ALL_KNOWN_TZ = new Set([...COMMON_TZ_SET, ...OTHER_TIMEZONES]);
+
 export function AgendaClient({ puedeConfigurar }: { puedeConfigurar: boolean }) {
   const { t: tr } = useI18n();
 
@@ -296,12 +323,32 @@ export function AgendaClient({ puedeConfigurar }: { puedeConfigurar: boolean }) 
           </div>
           <div className="col-span-2 space-y-1.5">
             <Label htmlFor="tz">{tr("Zona horaria")}</Label>
-            <Input
+            <select
               id="tz"
               value={settings.timezone}
               onChange={(e) => patch({ timezone: e.target.value })}
-              placeholder="America/Mexico_City"
-            />
+              className="min-h-11 w-full rounded-md border border-input bg-card px-2.5 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:text-sm"
+            >
+              {!ALL_KNOWN_TZ.has(settings.timezone) && (
+                <option value={settings.timezone}>{settings.timezone}</option>
+              )}
+              <optgroup label="Frecuentes">
+                {COMMON_TIMEZONES.map((z) => (
+                  <option key={z.value} value={z.value}>
+                    {z.label}
+                  </option>
+                ))}
+              </optgroup>
+              {OTHER_TIMEZONES.length > 0 && (
+                <optgroup label="Todas las zonas IANA">
+                  {OTHER_TIMEZONES.map((z) => (
+                    <option key={z} value={z}>
+                      {z}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
           </div>
         </CardContent>
       </Card>

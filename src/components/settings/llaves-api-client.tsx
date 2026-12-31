@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { useCargar } from "@/components/use-cargar";
 import { BookOpen, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,9 +40,9 @@ const PERMISOS: { scope: Scope; titulo: string; detalle: string }[] = [
   },
 ];
 
-function fecha(iso: string | null) {
+function fecha(iso: string | null, intl: string) {
   if (!iso) return "nunca";
-  return new Date(iso).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(iso).toLocaleString(intl, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /**
@@ -49,6 +50,7 @@ function fecha(iso: string | null) {
  * hablan a este CRM. El valor completo se ve UNA vez, al crearla.
  */
 export function ApiKeysClient({ origen }: { origen: string }) {
+  const { intl } = useI18n();
   const [lista, setLista] = useState<Llave[] | null>(null);
   const [max, setMax] = useState(10);
   const [creando, setCreando] = useState(false);
@@ -172,7 +174,7 @@ export function ApiKeysClient({ origen }: { origen: string }) {
                     </p>
                     <p className="text-xs text-text-3">
                       {l.scopes.map((s) => PERMISOS.find((p) => p.scope === s)?.titulo ?? s).join(" · ")} —
-                      último uso: {fecha(l.lastUsedAt)} · {l.requestCount} peticiones
+                      último uso: {fecha(l.lastUsedAt, intl)} · {l.requestCount} peticiones
                     </p>
                   </div>
                   <Button variant="ghost" size="icon" aria-label={`Revocar ${l.name}`} onClick={() => void revocar(l)}>

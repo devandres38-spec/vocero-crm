@@ -43,6 +43,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "seed:demo": "esbuild scripts/seed/demo.ts --bundle --platform=node --format=esm --outfile=.tmp-seed-demo.mjs --alias:@=./src --packages=external && node .tmp-seed-demo.mjs",
+    "super-admin:bootstrap": "esbuild scripts/bootstrap-super-admin.ts --bundle --platform=node --format=esm --outfile=.tmp-bootstrap-super-admin.mjs --alias:@=./src --packages=external && node --env-file=.env .tmp-bootstrap-super-admin.mjs",
     "init-env": "esbuild scripts/init-env.ts --bundle --platform=node --format=esm --outfile=.tmp-init-env.mjs --alias:@=./src --log-level=warning && node .tmp-init-env.mjs",
     "doctor": "esbuild scripts/doctor.ts --bundle --platform=node --format=esm --outfile=.tmp-doctor.mjs --alias:@=./src --log-level=warning --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\" && node .tmp-doctor.mjs"
   },
@@ -56,15 +57,18 @@
     "lucide-react": "^0.469.0",
     "nanoid": "^5.0.9",
     "next": "16.5.1",
+    "pdfkit": "^0.21.0",
     "postgres": "^3.4.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sharp": "^0.35.5",
     "tailwind-merge": "^2.6.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "16.5.1",
     "@types/node": "^22.10.5",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "autoprefixer": "^10.4.20",

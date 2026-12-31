@@ -143,11 +143,11 @@ describe("withApiKey", () => {
     expect(st.usos).toBe(1);
   });
 
-  it("una llave de otra organización (una base copiada) no sirve aquí", async () => {
+  it("en multi-tenant, una llave de org_b opera estrictamente acotada a org_b", async () => {
     st.llave = llave(["read"], "org_b");
     const res = await withApiKey("read", handler)(pedir());
-    expect(res.status).toBe(401);
-    expect(handler).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ org: "org_b", role: "member", caps: ["read"] });
   });
 
   it("si quien la creó salió del equipo, la llave no sirve", async () => {

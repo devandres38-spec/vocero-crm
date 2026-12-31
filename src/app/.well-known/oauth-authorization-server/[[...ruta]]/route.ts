@@ -1,5 +1,5 @@
 import { metadatosServidor } from "@/server/oauth/nucleo";
-import { conCors, negocioOAuth, noExiste, preflight } from "@/server/oauth/puerta";
+import { conCors, noExiste, preflight, servidorOAuth } from "@/server/oauth/puerta";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +10,9 @@ export const dynamic = "force-dynamic";
  * clientes que la arman a partir de la URL del MCP.
  */
 export async function GET() {
-  const negocio = await negocioOAuth();
-  if (!negocio) return noExiste();
-  return conCors(Response.json(metadatosServidor(negocio.origen), { headers: { "Cache-Control": "public, max-age=300" } }));
+  const srv = servidorOAuth();
+  if (!srv) return noExiste();
+  return conCors(Response.json(metadatosServidor(srv.origen), { headers: { "Cache-Control": "public, max-age=300" } }));
 }
 
 export const OPTIONS = preflight;

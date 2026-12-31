@@ -5,6 +5,7 @@ import { faviconHref } from "@/lib/favicon";
 import { appIconHref, NAV_INK, shortAppName } from "@/lib/pwa";
 import { RegistrarServiceWorker } from "@/components/pwa";
 import { atributosHtml, cssDePropio, cssDeTemas } from "@/lib/temas";
+import { getSessionOrNull } from "@/lib/auth/session";
 import { aparienciaActual } from "@/server/apariencia";
 import { getBranding } from "@/server/branding";
 import { enabledChannels } from "@/server/channels/enabled";
@@ -70,8 +71,9 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t: tr } = await getI18n();
+  const session = await getSessionOrNull().catch(() => null);
 
-  const branding = await getBranding().catch(() => DEFAULT_BRANDING);
+  const branding = await getBranding(session?.organizationId).catch(() => DEFAULT_BRANDING);
   const producto = systemText(tr.locale, productName([...enabledChannels()]));
   return {
     title: `${branding.name} — ${producto}`,
@@ -95,11 +97,12 @@ export const viewport: Viewport = { themeColor: NAV_INK };
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const branding = await getBranding().catch(() => DEFAULT_BRANDING);
-  const { locale, companyLocale, preference } = await getI18n();
+  const session = await getSessionOrNull().catch(() => null);
+  const branding = await getBranding(session?.organizationId).catch(() => DEFAULT_BRANDING);
+  const { locale, companyLocale, preference, country } = await getI18n();
   // 062 · D6 — La apariencia (tema, letra, tamaño y densidad) se resuelve en
   // el servidor: el primer pintado ya la trae, sin parpadeo.
-  const { apariencia } = await aparienciaActual().catch(() => ({
+  const { apariencia } = await aparienciaActual(session?.organizationId).catch(() => ({
     apariencia: { tema: "menta", letra: "urbanist", tamano: "normal", densidad: "normal" } as const,
   }));
   return (
@@ -122,7 +125,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="font-sans">
-        <I18nProvider locale={locale} companyLocale={companyLocale} preference={preference}>{children}</I18nProvider>
+        <I18nProvider locale={locale} companyLocale={companyLocale} preference={preference} country={country}>{children}</I18nProvider>
         <RegistrarServiceWorker />
       </body>
     </html>

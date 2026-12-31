@@ -12,6 +12,7 @@ import { resolveInstanceOrg } from "@/server/bot/auth";
  * `APP_BASE_URL` y todo lo que emite es de la organización de la instancia.
  */
 export type NegocioOAuth = { id: string; name: string; origen: string };
+export type ServidorOAuth = { origen: string };
 
 /** El origen público de la instancia (`APP_BASE_URL` sin ruta ni barra final). */
 export function origenInstancia(): string {
@@ -23,16 +24,32 @@ export function origenInstancia(): string {
   }
 }
 
-export async function negocioOAuth(): Promise<NegocioOAuth | null> {
+/**
+ * Puerta a nivel de plataforma para discovery, registro dinámico, canje de
+ * token y revocación: solo exige `API_V1=on`, sin asumir instancia single-org.
+ * El aislamiento por tenant vive en cada grant/token (`organization_id NOT NULL`).
+ */
+export function servidorOAuth(): ServidorOAuth | null {
   if (!apiV1Enabled()) return null;
-  const orgId = await resolveInstanceOrg();
+  return { origen: origenInstancia() };
+}
+
+export async function negocioOAuth(
+  explicitOrgId?: string | null
+): Promise<NegocioOAuth | null> {
+  if (!apiV1Enabled()) return null;
+  const orgId = explicitOrgId ?? (await resolveInstanceOrg());
   if (!orgId) return null;
   const [org] = await getDb()
-    .select({ id: schema.organization.id, name: schema.organization.name })
+    .select({
+      id: schema.organization.id,
+      name: schema.organization.name,
+      suspendedAt: schema.organization.suspendedAt,
+    })
     .from(schema.organization)
     .where(eq(schema.organization.id, orgId))
     .limit(1);
-  if (!org) return null;
+  if (!org || org.suspendedAt) return null;
   return { id: org.id, name: org.name, origen: origenInstancia() };
 }
 

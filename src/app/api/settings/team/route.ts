@@ -5,6 +5,11 @@ import { getAuth, runInternalSignup } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
+import {
+  inspectEmailForAttach,
+  reattachOrphanUser,
+  rejectionForDisposition,
+} from "@/server/admin/reattach";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +52,29 @@ export const POST = withAuth(async (session, req: Request) => {
   }
   const body = await parseBody(req, createSchema);
   if (!body.ok) return body.response;
+
+  const inspection = await inspectEmailForAttach(body.data.email);
+  if (inspection.exists) {
+    if (inspection.disposition !== "reusable_orphan") {
+      const rej = rejectionForDisposition(inspection.disposition);
+      return apiError(
+        rej.status,
+        rej.code === "duplicate_email" ? "duplicate" : rej.code,
+        rej.message
+      );
+    }
+    const reattached = await reattachOrphanUser({
+      userId: inspection.userId,
+      name: body.data.name,
+      password: body.data.password,
+      organizationId: session.organizationId,
+      role: "member",
+    });
+    if (!reattached.ok) {
+      return apiError(reattached.status, reattached.code, reattached.message);
+    }
+    return Response.json({ ok: true }, { status: 201 });
+  }
 
   const auth = getAuth();
   let newUserId: string;

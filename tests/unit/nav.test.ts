@@ -20,7 +20,7 @@ describe("barra lateral agrupada", () => {
     const groups = appNavGroups({ role: "member" });
     expect(groups.map((g) => g.title)).toEqual(["Trabajo", "Agente", undefined]);
     expect(labels(groups)).toEqual([
-      ["Bandeja", "Pipeline", "Contactos"],
+      ["Bandeja", "Pipeline", "Contactos", "Catálogo", "Cotizaciones"],
       ["Agente", "Laboratorio"],
       ["Resultados"],
     ]);
@@ -32,6 +32,8 @@ describe("barra lateral agrupada", () => {
       "Bandeja",
       "Pipeline",
       "Contactos",
+      "Catálogo",
+      "Cotizaciones",
       "Citas",
     ]);
     expect(trabajo!.items.at(-1)!.href).toBe("/bookings");
@@ -63,6 +65,21 @@ describe("barra lateral agrupada", () => {
     expect(isNavActive("/inboxes", "/inbox")).toBe(false);
     expect(isNavActive("/settings/ai", "/settings")).toBe(true);
     expect(isNavActive("/settings/ai", "/agent")).toBe(false);
+    expect(isNavActive("/admin", "/admin")).toBe(true);
+  });
+
+  it("añade la sección exclusiva «Plataforma» solo cuando isSuperAdmin es true", () => {
+    const normal = appNavGroups({ role: "owner", isSuperAdmin: false });
+    expect(normal.map((g) => g.title)).not.toContain("Plataforma");
+    expect(normal.flatMap((g) => g.items).map((i) => i.href)).not.toContain("/admin");
+
+    const sa = appNavGroups({ role: "owner", isSuperAdmin: true });
+    expect(sa.at(-1)?.title).toBe("Plataforma");
+    expect(sa.at(-1)?.items).toHaveLength(1);
+    expect(sa.at(-1)?.items[0]).toMatchObject({
+      href: "/admin",
+      label: "Administración",
+    });
   });
 });
 

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -8,7 +9,7 @@ import { getEnv } from "@/lib/env";
 import { AUTH_RATE_LIMIT, checkRateLimit, clientIp } from "@/lib/rate-limit";
 import {
   onUserCreated,
-  resolveActiveOrganizationId,
+  resolveMembership,
 } from "@/server/auth/on-signup";
 import { isPublicSignupAllowed } from "@/server/auth/registration";
 
@@ -82,12 +83,12 @@ function createAuth() {
             });
           }
         }
-        // Registro público cerrado tras la primera organización (FR-060).
+        // Registro público deshabilitado (SaaS privado multi-tenant).
         if (ctx.path === "/sign-up/email") {
           if (!isInternalSignup() && !(await isPublicSignupAllowed())) {
             throw new APIError("FORBIDDEN", {
               message:
-                "El registro está cerrado: esta instancia ya tiene su organización",
+                "El registro público está deshabilitado. Solicita un enlace de invitación.",
             });
           }
         }
@@ -104,11 +105,39 @@ function createAuth() {
       session: {
         create: {
           before: async (session) => {
-            const organizationId = await resolveActiveOrganizationId(
-              session.userId
-            );
+            const [u] = await getDb()
+              .select({
+                isSuperAdmin: schema.user.isSuperAdmin,
+                suspendedAt: schema.user.suspendedAt,
+              })
+              .from(schema.user)
+              .where(eq(schema.user.id, session.userId))
+              .limit(1);
+            if (u?.suspendedAt) {
+              throw new APIError("FORBIDDEN", {
+                message: "Tu cuenta está suspendida",
+              });
+            }
+            const membership = await resolveMembership(session.userId);
+            if (!u?.isSuperAdmin && !membership && !isInternalSignup()) {
+              throw new APIError("FORBIDDEN", {
+                message: "Tu cuenta no tiene una organización activa",
+              });
+            }
+            if (
+              !u?.isSuperAdmin &&
+              membership &&
+              membership.organizationSuspendedAt
+            ) {
+              throw new APIError("FORBIDDEN", {
+                message: "Tu organización está suspendida",
+              });
+            }
             return {
-              data: { ...session, activeOrganizationId: organizationId },
+              data: {
+                ...session,
+                activeOrganizationId: membership?.organizationId ?? null,
+              },
             };
           },
         },

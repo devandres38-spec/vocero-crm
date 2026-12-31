@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useCargar } from "@/components/use-cargar";
 import { AlertTriangle, CheckCircle2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/components/i18n-provider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 type Entregas = {
@@ -16,8 +17,8 @@ type Entregas = {
 /** Cada cuánto se refresca mientras hay algo en reintento. */
 const REFRESCO_MS = 15_000;
 
-function hora(iso: string): string {
-  return new Date(iso).toLocaleString("es-MX", {
+function hora(iso: string, intl: string): string {
+  return new Date(iso).toLocaleString(intl, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -34,6 +35,7 @@ function hora(iso: string): string {
  * API responde 403 y la tarjeta no aparece.
  */
 export function EntregasCard() {
+  const { intl } = useI18n();
   const [estado, setEstado] = useState<Entregas | null>(null);
   const [reintentando, setReintentando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -101,7 +103,7 @@ export function EntregasCard() {
               </p>
               {estado.ultimoError && (
                 <p className="break-words text-danger-text opacity-80">
-                  {estado.ultimoFalloEn ? `${hora(estado.ultimoFalloEn)} · ` : ""}
+                  {estado.ultimoFalloEn ? `${hora(estado.ultimoFalloEn, intl)} · ` : ""}
                   {estado.ultimoError}
                 </p>
               )}

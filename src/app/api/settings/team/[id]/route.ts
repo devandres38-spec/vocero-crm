@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
+import { closeStreamsForUser } from "@/server/events/bus";
 
 export const dynamic = "force-dynamic";
 
@@ -42,5 +43,47 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
     .limit(1);
   return propietario
     ? apiError(409, "owner_role", "El rol del propietario no se puede cambiar")
+    : apiError(404, "not_found", "Esa persona no está en tu equipo");
+});
+
+/**
+ * Quita a un miembro (no propietario) de la organización y revoca sus sesiones
+ * activas para esa organización. Nunca puede tocar miembros de otro tenant.
+ */
+export const DELETE = withAuth(async (session, _req: Request, ctx: Params) => {
+  if (session.role !== "owner") {
+    return apiError(403, "forbidden", "Solo el propietario puede quitar cuentas");
+  }
+  const { id } = await ctx.params;
+  const db = getDb();
+  const esta = eq(schema.member.id, id);
+
+  const [eliminado] = await db
+    .delete(schema.member)
+    .where(
+      scoped(
+        schema.member.organizationId,
+        session.organizationId,
+        esta,
+        ne(schema.member.role, "owner")
+      )
+    )
+    .returning({ id: schema.member.id, userId: schema.member.userId });
+
+  if (eliminado) {
+    await db
+      .delete(schema.session)
+      .where(eq(schema.session.userId, eliminado.userId));
+    closeStreamsForUser(eliminado.userId);
+    return Response.json({ ok: true });
+  }
+
+  const [propietario] = await db
+    .select({ id: schema.member.id })
+    .from(schema.member)
+    .where(scoped(schema.member.organizationId, session.organizationId, esta))
+    .limit(1);
+  return propietario
+    ? apiError(409, "owner_role", "No se puede eliminar al propietario")
     : apiError(404, "not_found", "Esa persona no está en tu equipo");
 });

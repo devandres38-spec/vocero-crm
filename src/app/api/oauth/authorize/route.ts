@@ -16,8 +16,6 @@ const ver = (url: string) => new Response(null, { status: 303, headers: { Locati
  * fabricar).
  */
 export async function POST(req: Request) {
-  const negocio = await negocioOAuth();
-  if (!negocio) return noExiste();
   if (!mismoOrigen(req)) return new Response("La solicitud debe proceder de este CRM", { status: 403 });
 
   let session;
@@ -26,6 +24,8 @@ export async function POST(req: Request) {
   } catch {
     return new Response("Inicia sesión en este CRM para autorizar la app", { status: 401 });
   }
+  const negocio = await negocioOAuth(session.organizationId);
+  if (!negocio) return noExiste();
   if (session.organizationId !== negocio.id) return new Response("Tu cuenta no es de este negocio", { status: 403 });
 
   const form = await req.formData().catch(() => null);

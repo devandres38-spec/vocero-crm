@@ -1,5 +1,23 @@
 import { z } from "zod";
-import { requireSession, UnauthorizedError, type SessionContext } from "@/lib/auth/session";
+import {
+  requireSession,
+  UnauthorizedError,
+  type SessionContext,
+} from "@/lib/auth/session";
+
+function asSuspendedError(
+  err: unknown
+): { code: string; message: string } | null {
+  if (
+    err instanceof Error &&
+    err.name === "SuspendedError" &&
+    "code" in err &&
+    typeof (err as { code?: unknown }).code === "string"
+  ) {
+    return { code: (err as { code: string }).code, message: err.message };
+  }
+  return null;
+}
 
 /** Respuesta de error estándar de la API interna (contrato api.md). */
 export function apiError(
@@ -11,8 +29,9 @@ export function apiError(
 }
 
 /**
- * Envuelve un route handler autenticado: resuelve la sesión (401 si no hay),
- * captura errores no controlados (500 sin stack) y deja pasar Response.
+ * Envuelve un route handler autenticado: resuelve la sesión (401 si no hay,
+ * 403 si la cuenta u organización está suspendida), captura errores no
+ * controlados (500 sin stack) y deja pasar Response.
  */
 export function withAuth<Args extends unknown[]>(
   handler: (session: SessionContext, ...args: Args) => Promise<Response>
@@ -22,6 +41,10 @@ export function withAuth<Args extends unknown[]>(
     try {
       session = await requireSession();
     } catch (err) {
+      const suspended = asSuspendedError(err);
+      if (suspended) {
+        return apiError(403, suspended.code, suspended.message);
+      }
       if (err instanceof UnauthorizedError) {
         return apiError(401, "unauthorized", "No autenticado");
       }

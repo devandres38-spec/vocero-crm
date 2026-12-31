@@ -1,10 +1,13 @@
 import {
+  type AnyPgColumn,
+  bigint,
   boolean,
   check,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -30,23 +33,36 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  /** Rol global de plataforma: único autorizado para crear organizaciones y administrar tenants. */
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+  /** Organización principal propia (especialmente para el Super Admin: protegida contra autobloqueo). */
+  primaryOrganizationId: text("primary_organization_id").references(
+    (): AnyPgColumn => organization.id,
+    { onDelete: "set null" }
+  ),
+  /** Si no es null, la cuenta está suspendida y no puede iniciar sesión ni operar. */
+  suspendedAt: timestamp("suspended_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const session = pgTable("session", {
-  id: text("id").primaryKey(),
-  expiresAt: timestamp("expires_at").notNull(),
-  token: text("token").notNull().unique(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-  ipAddress: text("ip_address"),
-  userAgent: text("user_agent"),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  activeOrganizationId: text("active_organization_id"),
-});
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at").notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    activeOrganizationId: text("active_organization_id"),
+  },
+  (t) => [index("session_user_idx").on(t.userId)]
+);
 
 export const account = pgTable("account", {
   id: text("id").primaryKey(),
@@ -80,37 +96,56 @@ export const organization = pgTable("organization", {
   name: text("name").notNull(),
   slug: text("slug").unique(),
   logo: text("logo"),
+  /** Si no es null, la organización está suspendida (bloquea acceso UI, API, webhooks y cerebro). */
+  suspendedAt: timestamp("suspended_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   metadata: text("metadata"),
 });
 
-export const member = pgTable("member", {
-  id: text("id").primaryKey(),
-  organizationId: text("organization_id")
-    .notNull()
-    .references(() => organization.id, { onDelete: "cascade" }),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  role: text("role").notNull().default("member"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const member = pgTable(
+  "member",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("member"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("member_org_user_uq").on(t.organizationId, t.userId),
+    index("member_user_idx").on(t.userId),
+  ]
+);
 
-export const invitation = pgTable("invitation", {
-  id: text("id").primaryKey(),
-  organizationId: text("organization_id")
-    .notNull()
-    .references(() => organization.id, { onDelete: "cascade" }),
-  email: text("email").notNull(),
-  role: text("role"),
-  status: text("status").notNull().default("pending"),
-  expiresAt: timestamp("expires_at").notNull(),
-  inviterId: text("inviter_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  // better-auth 1.7 lo exige en el plugin organization (las filas viejas toman now()).
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const invitation = pgTable(
+  "invitation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role"),
+    status: text("status").notNull().default("pending"),
+    expiresAt: timestamp("expires_at").notNull(),
+    inviterId: text("inviter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Hash SHA-256 del enlace de invitación de un solo uso (el token crudo solo se muestra al crearla). */
+    tokenHash: text("token_hash").unique(),
+    acceptedAt: timestamp("accepted_at"),
+    acceptedUserId: text("accepted_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // better-auth 1.7 lo exige en el plugin organization (las filas viejas toman now()).
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("invitation_org_status_idx").on(t.organizationId, t.status)]
+);
 
 /* ============================================================
  * Dominio (toda tabla lleva organization_id NOT NULL + índice org-first)
@@ -1405,6 +1440,10 @@ export const dispatch = pgTable(
     safetyNetAt: timestamp("safety_net_at"),
     /** Motivo del último fallo. Nunca el cuerpo firmado ni la llave. */
     lastError: text("last_error"),
+    /** Idempotencia de `/api/brains/messages`: mensaje saliente ya enviado para este dispatch. */
+    replyMessageId: text("reply_message_id"),
+    /** Lease atómico en vuelo para evitar envíos duplicados concurrentes del mismo dispatch. */
+    replyClaimedAt: timestamp("reply_claimed_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -1615,9 +1654,10 @@ export const oauthClient = pgTable(
   {
     /** El `client_id` que ve el cliente. */
     id: text("id").primaryKey(),
-    organizationId: text("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
+    /** Null para clientes públicos de plataforma (RFC 7591); los grants/tokens siguen atados a una org. */
+    organizationId: text("organization_id").references(() => organization.id, {
+      onDelete: "cascade",
+    }),
     /** `client_name` tal como lo mandó el cliente: no es de fiar, se enseña junto al host de regreso. */
     name: text("name").notNull(),
     redirectUris: text("redirect_uris").array().notNull(),
@@ -1867,5 +1907,347 @@ export const scheduledFollowup = pgTable(
     index("scheduled_followup_status_due_idx").on(t.status, t.dueAt),
     index("scheduled_followup_contact_sent_idx").on(t.organizationId, t.contactId, t.sentAt),
     index("scheduled_followup_org_status_due_idx").on(t.organizationId, t.status, t.dueAt),
+  ]
+);
+
+/**
+ * Categorías explícitas del catálogo por organización (planas, ordenadas por
+ * `position`). Eliminar una categoría jamás borra en cascada sus ítems: la FK
+ * en `catalog_item.category_id` usa `ON DELETE SET NULL`.
+ */
+export const catalogCategory = pgTable(
+  "catalog_category",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_category_org_pos_idx").on(
+      t.organizationId,
+      t.position,
+      t.createdAt
+    ),
+    uniqueIndex("catalog_category_org_name_uidx").on(
+      t.organizationId,
+      sql`lower(${t.name})`
+    ),
+  ]
+);
+
+/**
+ * Productos y servicios del catálogo multi-tenant. `categoryId` es opcional
+ * para permitir ítems sin categoría y `priceCents` es nullable ("Precio a
+ * consultar").
+ */
+export const catalogItem = pgTable(
+  "catalog_item",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    categoryId: text("category_id").references(() => catalogCategory.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind", { enum: ["product", "service"] })
+      .notNull()
+      .default("product"),
+    name: text("name").notNull(),
+    description: text("description"),
+    priceCents: integer("price_cents"),
+    currency: text("currency"),
+    visible: boolean("visible").notNull().default(true),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_item_org_visible_pos_idx").on(
+      t.organizationId,
+      t.visible,
+      t.position,
+      t.createdAt
+    ),
+    index("catalog_item_org_category_idx").on(t.organizationId, t.categoryId),
+  ]
+);
+
+/**
+ * Imágenes del catálogo (prefijo `cimg_*` en `medios.ts`), separadas de
+ * `media_asset` para no exponer adjuntos privados de conversaciones.
+ */
+export const catalogItemImage = pgTable(
+  "catalog_item_image",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => catalogItem.id, { onDelete: "cascade" }),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    alt: text("alt"),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_item_image_item_pos_idx").on(
+      t.organizationId,
+      t.itemId,
+      t.position
+    ),
+  ]
+);
+
+/**
+ * Reserva atómica e historial de comparticiones de catálogo enviadas por Nea
+ * (`POST /api/brains/catalog/share`).
+ *
+ * - Reserva previa al envío (`status = 'claimed'`, `claimed_at`) con unicidad
+ *   en `(organization_id, dispatch_id, share_kind, target_key)` para prevenir
+ *   envíos duplicados ante concurrencia, reintentos y fallos parciales.
+ * - No toca `dispatch.reply_message_id` (reservado a la respuesta textual de
+ *   `POST /api/brains/messages`).
+ */
+export const brainCatalogShare = pgTable(
+  "brain_catalog_share",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    dispatchId: text("dispatch_id")
+      .notNull()
+      .references(() => dispatch.id, { onDelete: "cascade" }),
+    shareKind: text("share_kind", { enum: ["item", "pdf"] }).notNull(),
+    targetKey: text("target_key").notNull(),
+    status: text("status", { enum: ["claimed", "sent"] })
+      .notNull()
+      .default("claimed"),
+    messageId: text("message_id").references(() => message.id, {
+      onDelete: "set null",
+    }),
+    claimedAt: timestamp("claimed_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bcs_org_dispatch_kind_target_uq").on(
+      t.organizationId,
+      t.dispatchId,
+      t.shareKind,
+      t.targetKey
+    ),
+    index("bcs_org_conv_kind_target_idx").on(
+      t.organizationId,
+      t.conversationId,
+      t.shareKind,
+      t.targetKey,
+      t.createdAt
+    ),
+  ]
+);
+
+/**
+ * Contador consecutivo por organización y ámbito (`live` vs `test`) para
+ * garantizar numeración atómica sin bloqueos sobre `organization.metadata`
+ * y aislar completamente las pruebas del Laboratorio de los consecutivos reales.
+ */
+export const quoteCounter = pgTable(
+  "quote_counter",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    scope: text("scope", { enum: ["live", "test"] })
+      .notNull()
+      .default("live"),
+    lastNumber: integer("last_number").notNull().default(0),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.scope] })]
+);
+
+/**
+ * Cotizaciones multi-tenant con snapshot comercial inmutable tras emisión.
+ *
+ * - `publicToken` es NULL en `draft` y se genera (192 bits hex minúsculas)
+ *   únicamente al emitir (`issued`), impidiendo acceso público a borradores.
+ * - Todas las columnas monetarias usan `bigint` (int8) para soportar montos
+ *   en COP sin el límite de int4.
+ * - `isTest` aísla las cotizaciones creadas desde conversaciones de prueba.
+ */
+export const quote = pgTable(
+  "quote",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    contactId: text("contact_id").references(() => contact.id, {
+      onDelete: "set null",
+    }),
+    conversationId: text("conversation_id").references(() => conversation.id, {
+      onDelete: "set null",
+    }),
+    /** Cotización previa que será anulada automáticamente solo cuando se confirme la entrega de esta nueva versión. */
+    replacesQuoteId: text("replaces_quote_id").references(
+      (): AnyPgColumn => quote.id,
+      { onDelete: "set null" }
+    ),
+    isTest: boolean("is_test").notNull().default(false),
+    number: text("number").notNull(),
+    sequenceNumber: integer("sequence_number").notNull(),
+    publicToken: text("public_token"),
+    status: text("status", {
+      enum: ["draft", "issued", "sent", "accepted", "rejected", "cancelled"],
+    })
+      .notNull()
+      .default("draft"),
+    origin: text("origin", { enum: ["operator", "ai"] })
+      .notNull()
+      .default("operator"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    currency: text("currency").notNull(),
+    title: text("title"),
+    subtotalCents: bigint("subtotal_cents", { mode: "number" })
+      .notNull()
+      .default(0),
+    discountCents: bigint("discount_cents", { mode: "number" })
+      .notNull()
+      .default(0),
+    totalCents: bigint("total_cents", { mode: "number" })
+      .notNull()
+      .default(0),
+    validUntil: timestamp("valid_until"),
+    notes: text("notes"),
+    terms: text("terms"),
+    contactNameSnapshot: text("contact_name_snapshot").notNull(),
+    contactPhoneSnapshot: text("contact_phone_snapshot"),
+    issuerNameSnapshot: text("issuer_name_snapshot").notNull(),
+    issuedAt: timestamp("issued_at"),
+    sentAt: timestamp("sent_at"),
+    viewedAt: timestamp("viewed_at"),
+    respondedAt: timestamp("responded_at"),
+    clientResponseNote: text("client_response_note"),
+    cancelledAt: timestamp("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("quote_org_number_uq").on(t.organizationId, t.number),
+    uniqueIndex("quote_public_token_uq").on(t.publicToken),
+    index("quote_org_test_status_created_idx").on(
+      t.organizationId,
+      t.isTest,
+      t.status,
+      t.createdAt
+    ),
+    index("quote_org_contact_created_idx").on(
+      t.organizationId,
+      t.contactId,
+      t.createdAt
+    ),
+  ]
+);
+
+/**
+ * Snapshot inmutable de cada concepto incluido en una cotización.
+ * `catalogItemId` usa `ON DELETE SET NULL` para preservar la cotización si el
+ * producto o servicio es modificado o eliminado posteriormente del catálogo.
+ */
+export const quoteItem = pgTable(
+  "quote_item",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    quoteId: text("quote_id")
+      .notNull()
+      .references(() => quote.id, { onDelete: "cascade" }),
+    catalogItemId: text("catalog_item_id").references(() => catalogItem.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind", { enum: ["product", "service", "custom"] })
+      .notNull()
+      .default("custom"),
+    name: text("name").notNull(),
+    description: text("description"),
+    quantity: integer("quantity").notNull().default(1),
+    unitPriceCents: bigint("unit_price_cents", { mode: "number" }).notNull(),
+    lineTotalCents: bigint("line_total_cents", { mode: "number" }).notNull(),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("quote_item_org_quote_pos_idx").on(
+      t.organizationId,
+      t.quoteId,
+      t.position
+    ),
+  ]
+);
+
+/**
+ * Reserva atómica e historial de operaciones de cotizaciones ejecutadas por
+ * Nea (Fase 2: `POST /api/brains/quotes` y `POST /api/brains/quotes/share`).
+ */
+export const brainQuoteOp = pgTable(
+  "brain_quote_op",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    dispatchId: text("dispatch_id")
+      .notNull()
+      .references(() => dispatch.id, { onDelete: "cascade" }),
+    opKind: text("op_kind", { enum: ["create", "pdf"] }).notNull(),
+    targetKey: text("target_key").notNull(),
+    status: text("status", { enum: ["claimed", "ambiguous", "done"] })
+      .notNull()
+      .default("claimed"),
+    quoteId: text("quote_id").references(() => quote.id, {
+      onDelete: "set null",
+    }),
+    messageId: text("message_id").references(() => message.id, {
+      onDelete: "set null",
+    }),
+    claimedAt: timestamp("claimed_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bqo_org_dispatch_kind_target_uq").on(
+      t.organizationId,
+      t.dispatchId,
+      t.opKind,
+      t.targetKey
+    ),
+    index("bqo_org_conv_kind_target_idx").on(
+      t.organizationId,
+      t.conversationId,
+      t.opKind,
+      t.targetKey,
+      t.createdAt
+    ),
   ]
 );

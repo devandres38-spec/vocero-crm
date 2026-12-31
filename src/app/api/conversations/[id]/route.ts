@@ -5,6 +5,9 @@ import { newId } from "@/lib/db/ids";
 import { construirEventoOlvido } from "@/server/brains/contract";
 import { avisarOlvido, type ResultadoOlvido } from "@/server/brains/deliver";
 import { publish } from "@/server/events/bus";
+import { intlLocale } from "@/lib/i18n/locale";
+import { businessTimezone } from "@/server/analytics/period";
+import { getBranding } from "@/server/branding";
 import { eliminarConversacion } from "@/server/inbox/eliminar";
 import { serializeConversation, getConversation, updateConversation } from "@/server/inbox/queries";
 
@@ -46,7 +49,19 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
   return Response.json({ conversation: null });
 });
 
-const FECHA_DE_CITA = new Intl.DateTimeFormat("es-MX", { dateStyle: "long" });
+async function formatearFechaDeCita(
+  organizationId: string,
+  cuando: Date
+): Promise<string> {
+  const [branding, timeZone] = await Promise.all([
+    getBranding(organizationId),
+    businessTimezone(organizationId),
+  ]);
+  return new Intl.DateTimeFormat(intlLocale(branding.locale, branding.country), {
+    dateStyle: "long",
+    timeZone,
+  }).format(cuando);
+}
 
 /**
  * 026 — Elimina la conversación y le pide al cerebro que la olvide.
@@ -70,10 +85,14 @@ export const DELETE = withAuth(async (session, req: Request, ctx: Params) => {
   const resultado = await eliminarConversacion(session.organizationId, id, alcance);
   if (!resultado.ok) {
     if (resultado.motivo === "cita_pendiente") {
+      const fecha = await formatearFechaDeCita(
+        session.organizationId,
+        resultado.cuando
+      );
       return apiError(
         409,
         "cita_pendiente",
-        `Tiene una cita agendada para el ${FECHA_DE_CITA.format(resultado.cuando)}. Cancélala en Citas antes de eliminar.`
+        `Tiene una cita agendada para el ${fecha}. Cancélala en Citas antes de eliminar.`
       );
     }
     return apiError(404, "not_found", "Conversación no encontrada");

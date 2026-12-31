@@ -31,12 +31,15 @@ export type ResultadoProxy =
 
 export async function pensarPorElCerebro(input: {
   organizationId: string;
-  /** Lo que viene después de `/api/bot/llm/`: `chat/completions` hoy. */
+  /** Lo que viene después de `/api/bot/llm/` o `/api/brains/llm/`: `chat/completions` hoy. */
   ruta: string;
   cuerpoCrudo: string;
   contentType: string | null;
+  allowEnvFallback?: boolean;
 }): Promise<ResultadoProxy> {
-  const r = await resolveAiProvider(input.organizationId);
+  const r = await resolveAiProvider(input.organizationId, {
+    allowEnvFallback: input.allowEnvFallback,
+  });
   if (!r.ok) {
     return {
       ok: false,

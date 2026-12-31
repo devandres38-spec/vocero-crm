@@ -3,7 +3,6 @@ import { apiError } from "@/lib/api";
 import type { SessionContext } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
-import { resolveInstanceOrg } from "@/server/bot/auth";
 import { accesoPorValor, registrarUsoGrant } from "@/server/oauth/servidor";
 import { rolPuede, rolVigente, type Capacidad } from "./acceso";
 import { apiV1DisabledResponse, apiV1Enabled } from "./flag";
@@ -120,13 +119,8 @@ export async function autenticarLlave(
     return apiError(401, "invalid_key", "Llave o token inválido, caducado o revocado");
   }
 
-  const instancia = await resolveInstanceOrg();
-  if (!instancia || llave.organizationId !== instancia) {
-    return apiError(401, "invalid_key", "Llave o token inválido, caducado o revocado");
-  }
-
-  // Actúa como quien la creó, recortado a los scopes de la llave. Fuera del
-  // equipo, la llave no sirve.
+  // Actúa como quien la creó dentro de SU organización (multi-tenant),
+  // validando membresía, cuenta activa y organización no suspendida en `rolVigente`.
   const role = await rolVigente(llave.createdByUserId, llave.organizationId);
   if (!role) {
     return apiError(401, "key_owner_without_access", "Quien creó esta llave ya no tiene acceso a la organización");

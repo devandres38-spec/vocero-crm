@@ -4,6 +4,7 @@ import { LOCALES } from "@/lib/i18n/locale";
 import { getSessionOrNull } from "@/lib/auth/session";
 import { isValidHex, resolveAccentSet } from "@/lib/branding";
 import { CURRENCIES } from "@/lib/money";
+import { COUNTRIES } from "@/lib/region";
 import { getBranding, saveBranding } from "@/server/branding";
 import { withConfigAuth } from "@/lib/api-config";
 
@@ -13,7 +14,10 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const session = await getSessionOrNull();
   const branding = await getBranding(session?.organizationId);
-  return Response.json({ branding, accentSet: resolveAccentSet(branding.accent) });
+  return Response.json(
+    { branding, accentSet: resolveAccentSet(branding.accent) },
+    { headers: { "Cache-Control": "private, no-cache", Vary: "Cookie" } }
+  );
 }
 
 const putSchema = z.object({
@@ -22,6 +26,7 @@ const putSchema = z.object({
   /** La moneda del negocio: la única que el tablero suma. */
   currency: z.enum(CURRENCIES),
   locale: z.enum(LOCALES).optional(),
+  country: z.enum(COUNTRIES).optional(),
 });
 
 export const PUT = withConfigAuth(async (session, req: Request) => {
@@ -38,6 +43,7 @@ export const PUT = withConfigAuth(async (session, req: Request) => {
     ...body.data,
     favicon: actual.favicon,
     locale: body.data.locale ?? actual.locale,
+    country: body.data.country ?? actual.country,
   });
   return Response.json({ ok: true });
 });

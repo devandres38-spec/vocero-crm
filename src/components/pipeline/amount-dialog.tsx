@@ -3,7 +3,7 @@
 import { useI18n } from "@/components/i18n-provider";
 
 import { useState } from "react";
-import { formatMoneyCents, parseMoneyToCents } from "@/lib/money";
+import { formatMoneyCents, parseMoneyToCents, ZERO_DECIMAL_CURRENCIES } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PriorityPicker } from "./priority-picker";
@@ -37,9 +37,14 @@ export function AmountDialog({
   onSave: (cents: number | null) => void;
 }) {
   const { t: tr } = useI18n();
+  const zeroDec = ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase());
 
   const [texto, setTexto] = useState(
-    amountCents === null ? "" : (amountCents / 100).toFixed(2)
+    amountCents === null
+      ? ""
+      : zeroDec && amountCents % 100 === 0
+        ? String(amountCents / 100)
+        : (amountCents / 100).toFixed(2)
   );
   const parsed = texto.trim() ? parseMoneyToCents(texto) : null;
   const invalido = texto.trim().length > 0 && parsed === null;
@@ -64,7 +69,7 @@ export function AmountDialog({
           inputMode="decimal"
           autoFocus
           onChange={(e) => setTexto(e.target.value)}
-          placeholder={tr("12,500.00")}
+          placeholder={zeroDec ? "150.000" : tr("12,500.00")}
           className="mt-1"
         />
         {invalido ? (

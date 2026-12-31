@@ -1,7 +1,10 @@
-import { and, asc, count, desc, eq, gt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
+import { formatMoneyCents } from "@/lib/money";
+import { getRegionProfile } from "@/lib/region";
+import { isOrganizationCatalogPublished } from "@/server/catalog/store";
 import { publish } from "@/server/events/bus";
 import { renderKb } from "@/server/ai/prompts";
 import { construirEventoOlvido } from "@/server/brains/contract";
@@ -9,7 +12,8 @@ import { avisarOlvido } from "@/server/brains/deliver";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
 import { computeScore, judgeCase } from "@/server/lab/judge";
-import { PERSONAS, type Persona } from "@/server/lab/personas";
+import { PERSONAS, personasForCountry, type Persona } from "@/server/lab/personas";
+import { getBranding } from "@/server/branding";
 import { rolDe } from "@/lib/agent-roles";
 import { sectorDe } from "@/lib/agent-sectores";
 import { vaciarFicha } from "@/server/bot/ficha";
@@ -155,8 +159,13 @@ async function runAllCases(
   publishProgress(organizationId, runId, "running", done, total);
   const fallas: string[] = [];
 
+  const branding = await getBranding(organizationId).catch(() => null);
+  const intlLocale = getRegionProfile(branding?.country).intlLocale;
+  const pool = personasForCountry(branding?.country);
+  const catalogText = await renderCatalogForJudge(organizationId, intlLocale);
+
   for (const testCase of cases) {
-    const persona = PERSONAS.find((p) => p.key === testCase.persona);
+    const persona = pool.find((p) => p.key === testCase.persona);
     if (!persona) continue;
 
     await db
@@ -166,7 +175,8 @@ async function runAllCases(
 
     const { transcript, conversationId, falla } = await runConversation(
       organizationId,
-      persona
+      persona,
+      intlLocale
     );
 
     if (falla) {
@@ -188,6 +198,7 @@ async function runAllCases(
       transcript,
       kbText,
       behaviorText,
+      catalogText,
     });
 
     await db
@@ -235,7 +246,8 @@ async function runAllCases(
 /** Conversa el guion completo contra el agente real; corta al primer handoff. */
 async function runConversation(
   organizationId: string,
-  persona: Persona
+  persona: Persona,
+  intlLocale?: string
 ): Promise<{
   transcript: { role: "cliente" | "agente" | "sistema"; text: string }[];
   conversationId: string;
@@ -288,11 +300,36 @@ async function runConversation(
   }
 
   const messages = await db
-    .select()
+    .select({
+      direction: schema.message.direction,
+      type: schema.message.type,
+      text: schema.message.text,
+      fileName: schema.mediaAsset.fileName,
+      caption: schema.mediaAsset.caption,
+    })
     .from(schema.message)
+    .leftJoin(schema.mediaAsset, eq(schema.message.mediaAssetId, schema.mediaAsset.id))
     // 064 — Acotado a la organización: así usa `message_org_conv_idx`.
     .where(scoped(schema.message.organizationId, organizationId, eq(schema.message.conversationId, convId)))
     .orderBy(asc(schema.message.createdAt));
+
+  const quotes = await db
+    .select({
+      number: schema.quote.number,
+      status: schema.quote.status,
+      totalCents: schema.quote.totalCents,
+      currency: schema.quote.currency,
+    })
+    .from(schema.quote)
+    .where(
+      scoped(
+        schema.quote.organizationId,
+        organizationId,
+        eq(schema.quote.conversationId, convId),
+        eq(schema.quote.isTest, true)
+      )
+    )
+    .orderBy(asc(schema.quote.createdAt));
 
   await olvidar(organizationId, convId, contactId);
 
@@ -314,20 +351,88 @@ async function runConversation(
         },
       ]
     : [];
+  const cotizacionesSistema = quotes.map((q) => ({
+    role: "sistema" as const,
+    text: `Cotización oficial emitida: ${q.number} (estado: ${q.status}, total: ${formatMoneyCents(q.totalCents, q.currency, intlLocale)}).`,
+  }));
+
+  const transcriptMessages = messages
+    .map((m) => {
+      const formatted = formatLabMessageText(m);
+      if (!formatted) return null;
+      return {
+        role: m.direction === "in" ? ("cliente" as const) : ("agente" as const),
+        text: formatted,
+      };
+    })
+    .filter((entry): entry is { role: "cliente" | "agente"; text: string } => entry !== null);
 
   return {
     conversationId: convId,
     falla,
-    transcript: [
-      ...messages
-      .filter((m) => m.text)
-      .map((m) => ({
-        role: m.direction === "in" ? ("cliente" as const) : ("agente" as const),
-        text: m.text!,
-      })),
-      ...traspaso,
-    ],
+    transcript: [...transcriptMessages, ...cotizacionesSistema, ...traspaso],
   };
+}
+
+/** Formatea un mensaje del Laboratorio preservando adjuntos PDF/imagen. */
+export function formatLabMessageText(msg: {
+  type: string;
+  text: string | null;
+  fileName?: string | null;
+  caption?: string | null;
+}): string | null {
+  const body = msg.text?.trim() || msg.caption?.trim() || "";
+  if (msg.type === "document") {
+    const label = msg.fileName?.trim()
+      ? `[Documento: ${msg.fileName.trim()}]`
+      : "[Documento]";
+    return body ? `${label} ${body}` : label;
+  }
+  if (msg.type === "image") {
+    const label = msg.fileName?.trim()
+      ? `[Imagen: ${msg.fileName.trim()}]`
+      : "[Imagen]";
+    return body ? `${label} ${body}` : label;
+  }
+  if (body) return body;
+  if (msg.type !== "text") return `[${msg.type}]`;
+  return null;
+}
+
+async function renderCatalogForJudge(
+  organizationId: string,
+  locale?: string | null
+): Promise<string | undefined> {
+  const published = await isOrganizationCatalogPublished(organizationId).catch(() => false);
+  if (!published) return undefined;
+  const db = getDb();
+  const items = await db
+    .select({
+      name: schema.catalogItem.name,
+      kind: schema.catalogItem.kind,
+      priceCents: schema.catalogItem.priceCents,
+      currency: schema.catalogItem.currency,
+    })
+    .from(schema.catalogItem)
+    .where(
+      scoped(
+        schema.catalogItem.organizationId,
+        organizationId,
+        eq(schema.catalogItem.visible, true)
+      )
+    )
+    .orderBy(asc(schema.catalogItem.position), asc(schema.catalogItem.name))
+    .limit(50);
+  if (items.length === 0) return undefined;
+  return items
+    .map((item) => {
+      const price =
+        item.priceCents !== null
+          ? formatMoneyCents(item.priceCents, item.currency ?? "COP", locale ?? undefined)
+          : "Sin precio definido";
+      return `- ${item.name} (${item.kind === "service" ? "servicio" : "producto"}): ${price}`;
+    })
+    .join("\n");
 }
 
 /**
@@ -413,9 +518,10 @@ export async function turnoPorDespacho(
 
 /**
  * 071 — Lo que el cerebro hizo en este turno, resumido: cambia con cada
- * mensaje, el traspaso, un cambio de etapa o una cita nueva.
+ * mensaje, el traspaso, un cambio de etapa, una cita nueva o una cotización
+ * creada/enviada/anulada.
  */
-async function huellaDelTurno(
+export async function huellaDelTurno(
   organizationId: string,
   conversationId: string,
   desde: Date
@@ -459,11 +565,31 @@ async function huellaDelTurno(
         gt(schema.booking.createdAt, desde)
       )
     );
+  const cotizaciones = await db
+    .select({
+      id: schema.quote.id,
+      status: schema.quote.status,
+      updatedAt: schema.quote.updatedAt,
+    })
+    .from(schema.quote)
+    .where(
+      scoped(
+        schema.quote.organizationId,
+        organizationId,
+        eq(schema.quote.conversationId, conversationId),
+        or(gt(schema.quote.createdAt, desde), gt(schema.quote.updatedAt, desde))
+      )
+    )
+    .orderBy(asc(schema.quote.createdAt));
+  const huellaCotizaciones = cotizaciones
+    .map((q) => `${q.id}:${q.status}:${q.updatedAt.getTime()}`)
+    .join(",");
   return [
     salientes?.n ?? 0,
     conv?.handoffAt?.toISOString() ?? "-",
     etapas?.n ?? 0,
     citas?.n ?? 0,
+    huellaCotizaciones || "-",
   ].join("|");
 }
 

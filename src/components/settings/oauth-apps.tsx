@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useCargar } from "@/components/use-cargar";
 import { Copy, PlugZap, Trash2 } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -23,9 +24,9 @@ const TITULOS: Record<App["scopes"][number], string> = {
   configure: "Configurar el agente",
 };
 
-function fecha(iso: string | null) {
+function fecha(iso: string | null, intl: string) {
   if (!iso) return "nunca";
-  return new Date(iso).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(iso).toLocaleString(intl, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /**
@@ -33,6 +34,7 @@ function fecha(iso: string | null) {
  * llave). Cada una actúa como quien la autorizó; desconectarla es inmediato.
  */
 export function OAuthApps({ origen }: { origen: string }) {
+  const { intl } = useI18n();
   const [apps, setApps] = useState<App[] | null>(null);
   const mcp = `${origen}/api/v1/mcp`;
   const [copiado, setCopiado] = useState(false);
@@ -91,10 +93,10 @@ export function OAuthApps({ origen }: { origen: string }) {
                     {a.clientName} <span className="font-mono text-xs font-normal text-text-3">{a.redirectHost}</span>
                   </p>
                   <p className="text-xs text-text-2">
-                    Conectada por {a.user.name || a.user.email} ({a.user.email}) el {fecha(a.createdAt)}
+                    Conectada por {a.user.name || a.user.email} ({a.user.email}) el {fecha(a.createdAt, intl)}
                   </p>
                   <p className="text-xs text-text-3">
-                    {a.scopes.map((s) => TITULOS[s]).join(" · ")} — último uso: {fecha(a.lastUsedAt)} · {a.requestCount}{" "}
+                    {a.scopes.map((s) => TITULOS[s]).join(" · ")} — último uso: {fecha(a.lastUsedAt, intl)} · {a.requestCount}{" "}
                     peticiones
                   </p>
                 </div>

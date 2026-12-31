@@ -7,7 +7,9 @@ import {
   zonedWallClockToUtc,
 } from "@/lib/time/slots";
 import type { PeriodDto } from "@/lib/analytics";
+import { getRegionProfile } from "@/lib/region";
 import { DEFAULT_TIMEZONE } from "@/server/agenda/settings";
+import { getBranding } from "@/server/branding";
 
 /**
  * 019 — El periodo consultado, resuelto en la zona del NEGOCIO.
@@ -55,9 +57,13 @@ export async function businessTimezone(organizationId: string): Promise<string> 
     .where(eq(schema.calendarSettings.organizationId, organizationId))
     .limit(1);
   const tz = rows[0]?.timezone;
-  // Una zona inválida guardada en la base no puede tumbar la pantalla entera:
-  // se cae a la de por defecto, que es lo mismo que hace la agenda.
-  return tz && isValidTimeZone(tz) ? tz : DEFAULT_TIMEZONE;
+  if (tz && isValidTimeZone(tz)) return tz;
+  // Sin fila en `calendar_settings`: hereda la zona del país configurado en Marca.
+  const branding = await getBranding(organizationId).catch(() => null);
+  if (branding?.country) {
+    return getRegionProfile(branding.country, branding.locale).timezone;
+  }
+  return DEFAULT_TIMEZONE;
 }
 
 /** Días de diferencia entre dos fechas de calendario. */

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
+import { isOrganizationActive } from "@/server/auth/on-signup";
 import { anotarSalidaDelEquipo } from "@/server/inbox/reactivacion";
 import { sendText } from "@/server/inbox/send";
 import { isWindowOpen } from "@/server/inbox/window";
@@ -133,6 +134,7 @@ async function vueltaDeJuicios(reloj: Reloj, res: ResultadoVuelta) {
     if (restantes <= 0 || !aTiempo()) break;
     const org = automation.organizationId;
     if ((pausaDeIa().get(org) ?? 0) > reloj().getTime()) continue;
+    if (!(await isOrganizationActive(org))) continue;
     try {
       const params = paramsSilencio.safeParse(automation.triggerParams);
       if (!params.success) continue;
@@ -316,6 +318,14 @@ async function vueltaDeEnvios(reloj: Reloj, res: ResultadoVuelta) {
     const f = await reclamarVencido(reloj());
     if (!f) return;
     try {
+      if (!(await isOrganizationActive(f.organizationId))) {
+        await avanzar(f.organizationId, f.id, ["enviando"], {
+          status: "cancelado",
+          statusReason: "organizacion_suspendida",
+        });
+        res.cancelados++;
+        continue;
+      }
       let negocio = negocios.get(f.organizationId);
       if (!negocio) {
         negocio = await cargarNegocio(f.organizationId);

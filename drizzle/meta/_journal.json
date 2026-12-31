@@ -274,6 +274,48 @@
       "when": 1797962224774,
       "tag": "0038_sector_del_agente",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798426496737,
+      "tag": "0039_graceful_blink",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798430332950,
+      "tag": "0040_nebulous_king_cobra",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798447777888,
+      "tag": "0041_damp_weapon_omega",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798504334783,
+      "tag": "0042_open_lifeguard",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798510532487,
+      "tag": "0043_eminent_madrox",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798563401081,
+      "tag": "0044_sweet_shadow_king",
+      "breakpoints": true
     }
   ]
 }

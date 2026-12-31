@@ -355,6 +355,14 @@ export function InboxClient({
       quitarConversacion(conversationId);
       void refetchJunta();
     },
+    onQuoteUpdated: ({ conversationId }) => {
+      if (
+        selectedIdRef.current &&
+        (!conversationId || conversationId === selectedIdRef.current)
+      ) {
+        void refetchEventos(selectedIdRef.current);
+      }
+    },
     onReconnect: () => {
       // Catch-up tras reconexión (contrato sse.md): refetch completo.
       void refetchJunta();
@@ -609,7 +617,7 @@ export function InboxClient({
                           // humana»: eso ya es el traspaso, con la IA en pausa.
                           tr("ventana humana")
                         : selected.contact.phone
-                        ? formatPhone(selected.contact.phone)
+                        ? formatPhone(selected.contact.phone, tr.locale)
                         : // Instagram no tiene teléfono: decir "Sin teléfono"
                           // sería contestar una pregunta que nadie hizo.
                           CHANNEL_LABEL[selected.channel]}

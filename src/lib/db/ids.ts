@@ -6,6 +6,8 @@ const nano = customAlphabet(alphabet, 20);
 const prefixes = {
   organization: "org",
   member: "mem",
+  invitation: "inv",
+  account: "acc",
   contact: "ct",
   conversation: "cv",
   message: "msg",
@@ -57,6 +59,15 @@ const prefixes = {
   // 085 — seguimientos automatizados
   automation: "au",
   scheduledFollowup: "sf",
+  // Catálogo multi-tenant
+  catalogCategory: "ccat",
+  catalogItem: "citm",
+  catalogImage: "cimg",
+  brainCatalogShare: "bcs",
+  // Cotizaciones multi-tenant
+  quote: "qt",
+  quoteItem: "qti",
+  brainQuoteOp: "bqo",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

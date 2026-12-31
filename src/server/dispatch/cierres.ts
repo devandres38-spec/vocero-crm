@@ -25,6 +25,7 @@ const PALABRAS_DE_CIERRE = new Set([
   "bye", "adios", "chao", "chau", "hasta", "luego", "pronto", "manana", "nos",
   "vemos", "buenas", "noches", "tardes", "feliz", "dia", "noche", "bonito",
   "si", "a", "ti", "usted", "te", "lo", "agradezco",
+  "con", "gusto", "mucho", "hagale", "una", "breve", "chevere", "bendiciones",
   "jaja", "jajaja", "jajajaja", "jeje", "jejeje", "jiji", "lol",
   "ah", "aja", "m", "mm", "hmm", "eh", "pues",
 ]);
@@ -33,7 +34,7 @@ const PALABRAS_DE_CIERRE = new Set([
  * Las que no cierran por sí solas: «sí» contesta algo y «de» no dice nada.
  * Solo valen junto a una palabra de cierre de verdad.
  */
-const SOLO_ACOMPANADAS = new Set(["de", "a", "ti", "usted", "te", "lo", "nos", "hasta", "si"]);
+const SOLO_ACOMPANADAS = new Set(["de", "a", "ti", "usted", "te", "lo", "nos", "hasta", "si", "con", "mucho", "una"]);
 
 const MAX_CARACTERES = 40;
 const MAX_PALABRAS = 5;

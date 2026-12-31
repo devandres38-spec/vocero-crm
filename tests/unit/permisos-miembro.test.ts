@@ -18,8 +18,8 @@ vi.mock("@/lib/auth/session", () => ({
 
 const RAIZ = join(process.cwd(), "src/app/api");
 
-/** Con otra puerta (llave, firma, OAuth), con su propia prueba, o de desarrollo. */
-const OTRA_PUERTA = ["auth/", "bot/", "dev/", "oauth/", "settings/", "v1/", "webhooks/"];
+/** Con otra puerta (llave, firma, OAuth, Super Admin, invitación pública), con su propia prueba, o de desarrollo. */
+const OTRA_PUERTA = ["admin/", "auth/", "bot/", "brains/", "dev/", "invitations/", "oauth/", "public/", "settings/", "v1/", "webhooks/"];
 
 const SOLO_CONFIGURA = [
   "agent/profile PUT",
@@ -31,6 +31,19 @@ const SOLO_CONFIGURA = [
   "automations/[id]/preview POST",
   "automations/policy PUT",
   "calendar/settings PUT",
+  "catalog POST",
+  "catalog/[id] DELETE",
+  "catalog/[id] PATCH",
+  "catalog/[id]/images POST",
+  "catalog/[id]/images/[imageId] DELETE",
+  "catalog/appearance PATCH",
+  "catalog/appearance/media/[slot] DELETE",
+  "catalog/appearance/media/[slot] PUT",
+  "catalog/categories POST",
+  "catalog/categories/[id] DELETE",
+  "catalog/categories/[id] PATCH",
+  "catalog/categories/reorder PATCH",
+  "catalog/reorder PATCH",
   "contacts/import POST",
   "kb POST",
   "kb/[id] DELETE",
@@ -40,6 +53,7 @@ const SOLO_CONFIGURA = [
   "pipeline/stages POST",
   "pipeline/stages/[id] DELETE",
   "pipeline/stages/[id] PATCH",
+  "quotes/settings PATCH",
   "seed/demo POST",
   "templates POST",
 ];
@@ -76,6 +90,12 @@ const TODO_EL_EQUIPO = [
   "followups POST",
   "followups/[id]/cancel POST",
   "pipeline/leads/[id] PATCH",
+  "quotes POST",
+  "quotes/[id] DELETE",
+  "quotes/[id] PATCH",
+  "quotes/[id]/duplicate POST",
+  "quotes/[id]/send POST",
+  "quotes/[id]/status POST",
   // Solo trae de Meta el estado de revisión.
   "templates/sync POST",
 ];
@@ -124,6 +144,19 @@ describe("un miembro recibe 403 antes de tocar nada", () => {
   const casos: [string, () => Promise<unknown>][] = [
     ["agent/profile PUT", () => import("@/app/api/agent/profile/route")],
     ["calendar/settings PUT", () => import("@/app/api/calendar/settings/route")],
+    ["catalog POST", () => import("@/app/api/catalog/route")],
+    ["catalog/[id] PATCH", () => import("@/app/api/catalog/[id]/route")],
+    ["catalog/[id] DELETE", () => import("@/app/api/catalog/[id]/route")],
+    ["catalog/[id]/images POST", () => import("@/app/api/catalog/[id]/images/route")],
+    ["catalog/[id]/images/[imageId] DELETE", () => import("@/app/api/catalog/[id]/images/[imageId]/route")],
+    ["catalog/appearance PATCH", () => import("@/app/api/catalog/appearance/route")],
+    ["catalog/appearance/media/[slot] PUT", () => import("@/app/api/catalog/appearance/media/[slot]/route")],
+    ["catalog/appearance/media/[slot] DELETE", () => import("@/app/api/catalog/appearance/media/[slot]/route")],
+    ["catalog/categories POST", () => import("@/app/api/catalog/categories/route")],
+    ["catalog/categories/[id] PATCH", () => import("@/app/api/catalog/categories/[id]/route")],
+    ["catalog/categories/[id] DELETE", () => import("@/app/api/catalog/categories/[id]/route")],
+    ["catalog/categories/reorder PATCH", () => import("@/app/api/catalog/categories/reorder/route")],
+    ["catalog/reorder PATCH", () => import("@/app/api/catalog/reorder/route")],
     ["contacts/import POST", () => import("@/app/api/contacts/import/route")],
     ["kb POST", () => import("@/app/api/kb/route")],
     ["kb/[id] PATCH", () => import("@/app/api/kb/[id]/route")],

@@ -6,7 +6,7 @@ import { LOSS_REASON_LABEL, type LossReason, type StageChangeSource } from "./ty
 
 export type EventoHiloDto = {
   id: string;
-  tipo: "etapa" | "traspaso" | "vuelta";
+  tipo: "etapa" | "traspaso" | "vuelta" | "cotizacion_aceptada" | "cotizacion_rechazada";
   texto: string;
   createdAt: string;
 };
@@ -63,4 +63,16 @@ export function textoVuelta(motivo: string, horas: number | null): string {
   }
   if (motivo === "pausa_vencida") return "La IA volvió a atender (terminó la pausa)";
   return "La IA volvió a atender";
+}
+
+/** Respuesta del cliente sobre una cotización (aceptada o rechazada). */
+export function textoEventoCotizacion(q: {
+  number: string;
+  status: "accepted" | "rejected";
+  clientResponseNote: string | null;
+}): string {
+  const accion = q.status === "accepted" ? "aceptó" : "rechazó";
+  const base = `El cliente ${accion} la cotización ${q.number}`;
+  const nota = q.clientResponseNote?.trim();
+  return nota ? `${base} · «${nota}»` : base;
 }

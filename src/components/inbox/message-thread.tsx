@@ -12,6 +12,7 @@ import {
   ArrowRightLeft,
   Bot,
   CheckCheck,
+  CheckCircle2,
   Clock3,
   Copy,
   FileText,
@@ -25,6 +26,7 @@ import {
   Trash2,
   UserRound,
   UserRoundCheck,
+  XCircle,
 } from "lucide-react";
 import { intercalarNotas, type NotaDto } from "@/lib/notas";
 import type { EventoHiloDto } from "@/lib/eventos-hilo";
@@ -359,13 +361,38 @@ function GestosBurbuja({
  */
 function EventoHilo({ evento }: { evento: EventoHiloDto }) {
   const Icono =
-    evento.tipo === "etapa" ? ArrowRightLeft : evento.tipo === "vuelta" ? Bot : UserRoundCheck;
+    evento.tipo === "etapa"
+      ? ArrowRightLeft
+      : evento.tipo === "vuelta"
+        ? Bot
+        : evento.tipo === "cotizacion_aceptada"
+          ? CheckCircle2
+          : evento.tipo === "cotizacion_rechazada"
+            ? XCircle
+            : UserRoundCheck;
+  const pillTone =
+    evento.tipo === "cotizacion_aceptada"
+      ? "border-success-soft bg-success-tint text-success-text"
+      : evento.tipo === "cotizacion_rechazada"
+        ? "border-danger-soft bg-danger-tint text-danger-text"
+        : "border-border bg-background/80 text-text-2";
+  const iconTone =
+    evento.tipo === "cotizacion_aceptada"
+      ? "text-success-text"
+      : evento.tipo === "cotizacion_rechazada"
+        ? "text-danger-text"
+        : "text-text-3";
   return (
     <div data-evento-id={evento.id} className="my-2 flex justify-center px-2">
-      <span className="inline-flex max-w-full items-center gap-1.5 rounded-2xl border border-border bg-background/80 px-3 py-1 text-center text-[11.5px] text-text-2 shadow-sm">
-        <Icono className="h-3.5 w-3.5 shrink-0 text-text-3" strokeWidth={1.8} aria-hidden />
+      <span
+        className={cn(
+          "inline-flex max-w-full items-center gap-1.5 rounded-2xl border px-3 py-1 text-center text-[11.5px] shadow-sm",
+          pillTone
+        )}
+      >
+        <Icono className={cn("h-3.5 w-3.5 shrink-0", iconTone)} strokeWidth={1.8} aria-hidden />
         <span className="min-w-0 break-words">{evento.texto}</span>
-        <span className="shrink-0 font-mono text-[10px] text-text-3">{bubbleTime(evento.createdAt)}</span>
+        <span className="shrink-0 font-mono text-[10px] opacity-75">{bubbleTime(evento.createdAt)}</span>
       </span>
     </div>
   );

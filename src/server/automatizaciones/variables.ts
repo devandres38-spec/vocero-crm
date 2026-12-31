@@ -25,8 +25,14 @@ export function nombreLimpio(nombre: string | null | undefined): string {
 
 function monto(centavos: number | null, moneda: string | null): string {
   if (centavos == null) return "";
-  const n = (centavos / 100).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  return `$${n}${moneda ? ` ${moneda.toUpperCase()}` : ""}`;
+  const code = moneda?.toUpperCase();
+  const locale = code === "COP" ? "es-CO" : "es-MX";
+  const maxFrac = code === "COP" && centavos % 100 === 0 ? 0 : 2;
+  const n = (centavos / 100).toLocaleString(locale, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxFrac,
+  });
+  return `$${n}${code ? ` ${code}` : ""}`;
 }
 
 export function resolverVariables(

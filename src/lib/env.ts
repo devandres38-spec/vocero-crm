@@ -60,6 +60,8 @@ export const envSchema = z.object({
     .default("https://www.googleapis.com/calendar/v3"),
   GOOGLE_OAUTH_BASE_URL: z.string().url().default("https://oauth2.googleapis.com"),
   ALLOW_SIGNUP: z.string().optional(),
+  // Correo del Super Admin inicial (usado por el script de bootstrap de plataforma).
+  SUPER_ADMIN_EMAIL: z.string().optional(),
   AGENT_COALESCE_MS: z.coerce.number().int().min(0).default(6000),
   // 078: la espera cuando el último mensaje deja la ráfaga abierta («Hola»,
   // «Ok», el texto del anuncio, una foto). Nunca es menor que la de arriba.
