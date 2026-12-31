@@ -23,40 +23,9 @@ function loadLocalEnvIfPresent(): void {
 }
 
 loadLocalEnvIfPresent();
-const db = getDb();
+const HAS_DB = Boolean(process.env.DATABASE_URL);
 
-describe("Lab observability for PDFs & quotes (Phase 2 Task 2.4)", () => {
-  const orgId = `org_${newId("contact").slice(3)}`;
-  const contactId = newId("contact");
-  const convId = newId("conversation");
-
-  beforeAll(async () => {
-    await db.insert(schema.organization).values({
-      id: orgId,
-      name: "Lab Quotes Test Org",
-      slug: `lab-qt-${orgId.slice(-8)}`,
-    });
-    await db.insert(schema.contact).values({
-      id: contactId,
-      organizationId: orgId,
-      phone: `57300${Math.floor(Math.random() * 1e7).toString().padStart(7, "0")}`,
-      waIdentity: `wa_${orgId}`,
-      name: "Cliente Lab",
-      archivedAt: new Date(),
-    });
-    await db.insert(schema.conversation).values({
-      id: convId,
-      organizationId: orgId,
-      contactId,
-      isTest: true,
-      aiEnabled: true,
-    });
-  });
-
-  afterAll(async () => {
-    await db.delete(schema.organization).where(eq(schema.organization.id, orgId));
-  });
-
+describe("Lab observability for PDFs & quotes (Phase 2 Task 2.4 — pure helpers)", () => {
   it("formatLabMessageText incluye adjuntos PDF/imagen con nombre de archivo y caption", () => {
     expect(
       formatLabMessageText({
@@ -93,6 +62,65 @@ describe("Lab observability for PDFs & quotes (Phase 2 Task 2.4)", () => {
         caption: null,
       })
     ).toBeNull();
+  });
+
+  it("buildJudgePrompt acepta catalogText opcional sin romper llamadas existentes", () => {
+    const sinCatalogo = buildJudgePrompt({
+      persona: "comprador",
+      transcript: [{ role: "cliente", text: "hola" }],
+      kbText: "Horario: 9 a 6",
+      behaviorText: "Amable",
+    });
+    expect(sinCatalogo.user).not.toContain("CATÁLOGO OFICIAL");
+
+    const conCatalogo = buildJudgePrompt({
+      persona: "comprador",
+      transcript: [
+        { role: "cliente", text: "cotízame 2 limpiezas" },
+        { role: "agente", text: "[Documento: Cotizacion-TEST-0001.pdf] Cotización TEST-0001" },
+      ],
+      kbText: "Horario: 9 a 6",
+      behaviorText: "Amable",
+      catalogText: "- Limpieza facial profunda: $ 180.000",
+    });
+    expect(conCatalogo.user).toContain("CATÁLOGO OFICIAL");
+    expect(conCatalogo.user).toContain("Limpieza facial profunda");
+    expect(conCatalogo.system).toContain("CATÁLOGO OFICIAL");
+  });
+});
+
+describe.skipIf(!HAS_DB)("Lab observability for PDFs & quotes (Phase 2 Task 2.4 — PostgreSQL)", () => {
+  let db!: ReturnType<typeof getDb>;
+  const orgId = `org_${newId("contact").slice(3)}`;
+  const contactId = newId("contact");
+  const convId = newId("conversation");
+
+  beforeAll(async () => {
+    db = getDb();
+    await db.insert(schema.organization).values({
+      id: orgId,
+      name: "Lab Quotes Test Org",
+      slug: `lab-qt-${orgId.slice(-8)}`,
+    });
+    await db.insert(schema.contact).values({
+      id: contactId,
+      organizationId: orgId,
+      phone: `57300${Math.floor(Math.random() * 1e7).toString().padStart(7, "0")}`,
+      waIdentity: `wa_${orgId}`,
+      name: "Cliente Lab",
+      archivedAt: new Date(),
+    });
+    await db.insert(schema.conversation).values({
+      id: convId,
+      organizationId: orgId,
+      contactId,
+      isTest: true,
+      aiEnabled: true,
+    });
+  });
+
+  afterAll(async () => {
+    await db.delete(schema.organization).where(eq(schema.organization.id, orgId));
   });
 
   it("huellaDelTurno cambia al crear, enviar y anular una cotización y loQuePaso reporta PDF + acción quote", async () => {
@@ -171,29 +199,5 @@ describe("Lab observability for PDFs & quotes (Phase 2 Task 2.4)", () => {
       .from(schema.quote)
       .where(eq(schema.quote.id, quoteId));
     expect(remaining).toHaveLength(0);
-  });
-
-  it("buildJudgePrompt acepta catalogText opcional sin romper llamadas existentes", () => {
-    const sinCatalogo = buildJudgePrompt({
-      persona: "comprador",
-      transcript: [{ role: "cliente", text: "hola" }],
-      kbText: "Horario: 9 a 6",
-      behaviorText: "Amable",
-    });
-    expect(sinCatalogo.user).not.toContain("CATÁLOGO OFICIAL");
-
-    const conCatalogo = buildJudgePrompt({
-      persona: "comprador",
-      transcript: [
-        { role: "cliente", text: "cotízame 2 limpiezas" },
-        { role: "agente", text: "[Documento: Cotizacion-TEST-0001.pdf] Cotización TEST-0001" },
-      ],
-      kbText: "Horario: 9 a 6",
-      behaviorText: "Amable",
-      catalogText: "- Limpieza facial profunda: $ 180.000",
-    });
-    expect(conCatalogo.user).toContain("CATÁLOGO OFICIAL");
-    expect(conCatalogo.user).toContain("Limpieza facial profunda");
-    expect(conCatalogo.system).toContain("CATÁLOGO OFICIAL");
   });
 });

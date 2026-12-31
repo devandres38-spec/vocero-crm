@@ -46,12 +46,13 @@ loadLocalEnvIfPresent();
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 
 describe.skipIf(!HAS_DB)("public quotes API security & lifecycle", () => {
-  const db = getDb();
+  let db!: ReturnType<typeof getDb>;
   const orgId = newId("organization");
   const contactId = newId("contact");
   const convId = newId("conversation");
 
   beforeAll(async () => {
+    db = getDb();
     mockSession.organizationId = orgId;
     const now = new Date();
     await db.insert(schema.organization).values({

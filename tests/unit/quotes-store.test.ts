@@ -42,7 +42,7 @@ loadLocalEnvIfPresent();
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 
 describe.skipIf(!HAS_DB)("quotes transactional store (PostgreSQL)", () => {
-  const db = getDb();
+  let db!: ReturnType<typeof getDb>;
   const orgAId = newId("organization");
   const orgBId = newId("organization");
   const contactAId = newId("contact");
@@ -53,6 +53,7 @@ describe.skipIf(!HAS_DB)("quotes transactional store (PostgreSQL)", () => {
   const catItemUsdId = newId("catalogItem");
 
   beforeAll(async () => {
+    db = getDb();
     const now = new Date();
     await db.insert(schema.organization).values([
       {
